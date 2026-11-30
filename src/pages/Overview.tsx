@@ -1,3 +1,4 @@
+import { Input } from '../components/ui/input';
 import {MonitorWidget,MonitorWidgetActions} from '../state/Monitoring';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, IconButton, Info, Modal, PageHead } from '../components/ui';
@@ -147,7 +148,11 @@ export default function Overview(): React.ReactElement {
               const rows = quotes[name], last = rows.at(-1)!, change = closeReturn(rows);
               const hasChange = change !== null;
               return <a className={`benchmark ${hasChange ? change! > 0 ? 'benchmark-up' : change! < 0 ? 'benchmark-down' : '' : ''}`} title={last.business_date} href={`#/data?tab=history&asset=${encodeURIComponent(name)}`} key={name}>
-                <div className="benchmark-summary"><strong className="benchmark-point">{numberZh(last.value)}</strong><div className="benchmark-caption"><span>{name}</span><b title="相对上一交易日收盘价">{hasChange ? signedPercent(change!) : '—'}</b></div></div>
+                <div className="benchmark-summary">
+                  <span className="benchmark-name">{name}</span>
+                  <strong className="benchmark-point">{numberZh(last.value)}</strong>
+                  <b className="benchmark-change" title="相对上一交易日收盘价">{hasChange ? signedPercent(change!) : '—'}</b>
+                </div>
                 {rows.length > 1 && <div className="benchmark-mini" aria-label={name+'区间走势'}><Sparkline values={rows.map(row => Number(row.value))} positive={hasChange ? change! >= 0 : Number(last.value) >= Number(rows[0].value)} height={34}/></div>}
 
               </a>;
@@ -192,7 +197,7 @@ export default function Overview(): React.ReactElement {
     </div>
     {pending === 0 && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={() => setEditing(true)}>管理卡片<Icon name="arrow" size={14}/></button></div>}
     {benchmarkEditor && <Modal title="编辑指数行情" onClose={() => setBenchmarkEditor(false)} footer={<Button variant="primary" onClick={() => setBenchmarkEditor(false)}>完成</Button>}>
-      <input aria-label="搜索指数" placeholder="搜索名称" value={query} onChange={event => setQuery(event.target.value)}/>
+      <Input aria-label="搜索指数" placeholder="搜索名称" value={query} onChange={event => setQuery(event.target.value)}/>
       {catalogLoading && <p role="status">正在加载…</p>}
       {catalogError && <p role="alert">目录加载失败 <Button onClick={() => setCatalogRetry(value => value + 1)}>重试</Button></p>}
       <div className="benchmark-picker">{[...new Set([...benchmarks, ...catalog])].filter(name => name.toLowerCase().includes(query.trim().toLowerCase())).map(name => <button type="button" key={name} aria-pressed={benchmarks.includes(name)} onClick={() => toggleBenchmark(name)}><span>{name}</span><Icon name={benchmarks.includes(name) ? 'close' : 'plus'} size={16}/><span>{benchmarks.includes(name) ? '删除' : '添加'}</span></button>)}</div>

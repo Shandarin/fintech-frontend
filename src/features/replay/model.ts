@@ -5,7 +5,7 @@ const statusNames: Record<string, string> = {
   COMPLETED: '已完成', FAILED: '回放失败', CANCELLED: '已取消', STOPPED: '已停止',
 };
 export const featureLabels: Record<string, string> = {
-  return_1d: '单日对数收益率', momentum_5d: '5 日动量', momentum_20d: '20 日动量',
+  return_1d: '单日对数收益率', momentum_5d: '5 日动量', momentum_20d: '近 20 个交易日涨跌幅',
   volatility_20d: '20 日年化波动率', ma_deviation_20d: '20 日均线偏离', drawdown_60d: '60 日回撤',
 };
 export type Session = {

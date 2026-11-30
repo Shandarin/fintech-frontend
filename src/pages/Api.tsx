@@ -1,3 +1,6 @@
+import { Input } from '../components/ui/input';
+import { NativeSelect } from '../components/ui/native-select';
+import { Textarea } from '../components/ui/textarea';
 import React, { useEffect, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Info, Modal, Notice, PageHead } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -68,12 +71,12 @@ export default function Api() {
       </div></Card>
       <div className="api-request-column">
         <Card title="请求" className="api-request-card"><form onSubmit={e => {e.preventDefault();if (method === 'GET') void run();else setConfirmWrite(true);}}>
-          <Field label="服务地址"><input value={base} onChange={e => {setBase(e.target.value);clearResult();}} disabled={busy} required autoComplete="off" spellCheck={false}/></Field>
+          <Field label="服务地址"><Input value={base} onChange={e => {setBase(e.target.value);clearResult();}} disabled={busy} required autoComplete="off" spellCheck={false}/></Field>
           <div className="api-request-line">
-            <Field label="方法"><select aria-label="HTTP 方法" value={method} onChange={e => {setMethod(e.target.value);clearResult();}} disabled={busy}><option>GET</option><option>POST</option><option>PATCH</option><option>DELETE</option></select></Field>
-            <Field label="请求路径"><input value={path} onChange={e => {setPath(e.target.value);clearResult();}} disabled={busy} required autoComplete="off" spellCheck={false}/></Field>
+            <Field label="方法"><NativeSelect aria-label="HTTP 方法" value={method} onChange={e => {setMethod(e.target.value);clearResult();}} disabled={busy}><option>GET</option><option>POST</option><option>PATCH</option><option>DELETE</option></NativeSelect></Field>
+            <Field label="请求路径"><Input value={path} onChange={e => {setPath(e.target.value);clearResult();}} disabled={busy} required autoComplete="off" spellCheck={false}/></Field>
           </div>
-          {method !== 'GET' && <Field label="JSON 请求体"><textarea className="code-input" rows={8} value={payload} onChange={e => {setPayload(e.target.value);clearResult();}} disabled={busy} spellCheck={false}/></Field>}
+          {method !== 'GET' && <Field label="JSON 请求体"><Textarea className="code-input" rows={8} value={payload} onChange={e => {setPayload(e.target.value);clearResult();}} disabled={busy} spellCheck={false}/></Field>}
           <div className="api-request-actions"><Button type="submit" variant="primary" icon="play" busy={busy} disabled={!base.trim() || !path.trim()}>发送请求</Button></div>
         </form></Card>
         {error && <Notice tone="warning">{error}</Notice>}

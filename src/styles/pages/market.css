@@ -1,5 +1,16 @@
 /* Market browsing, editorial feeds and economic releases. */
 .market-page { min-width: 0; }
+.market-workspace-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 22px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.market-workspace-head .page-head { margin: 0; }
+.market-workspace-head .tabs { margin: 0; min-width: 0; }
+.market-workspace-head + .market-section { margin-top: 16px; }
+.market-page .market-asset-panel { border-radius: var(--radius); background: var(--surface); }
+.market-page .market-list-switch { background: var(--surface-soft); }
+.market-page .market-asset-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.market-page .market-asset-item.selected { background: var(--surface-soft); color: var(--accent-dark); }
+.market-page .market-quote-card .quote-heading { border-bottom: 1px solid var(--border); padding: 15px 16px; margin-bottom: 10px; }
+.market-page .market-layout { gap: 14px; }
+.market-page .market-asset-group { font-weight: 650; }
 .market-section { margin-top: 22px; }
 .market-controls { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 18px; margin-bottom: 22px; }
 .market-controls-end { justify-content: flex-end; }
@@ -130,6 +141,9 @@
   .agenda-date time { width: 62px; }
 }
 @media (max-width: 520px) {
+  .market-workspace-head { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; padding-bottom: 8px; }
+  .market-workspace-head .tabs { max-width: 100%; }
+  .market-workspace-head + .market-section { margin-top: 10px; }
   .market-section { margin-top: 18px; }
   .market-controls { gap: 14px; }
   .market-control-fields { width: 100%; flex-direction: column; align-items: stretch; gap: 12px; }

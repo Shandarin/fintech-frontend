@@ -1,6 +1,6 @@
 # FinTech frontend conventions
 
-Independent React + TypeScript + Vite frontend repository. Do not introduce backend services, a UI framework or external font requests. Keep the existing Highcharts dependency.
+Independent React + TypeScript + Vite frontend. Use the shared shadcn/ui Base UI components, Tailwind CSS theme and Lucide React icons. Keep Highcharts for financial charts, use locally available fonts and keep backend services outside this repository.
 
 - Use the existing `/market-api/v1`, `/api/v1` and `/ws/v1` contracts. Do not modify backend endpoints, response shapes or request bodies for a visual change.
 - Only real API records may appear in the UI. Do not fill missing responses with fixtures, fabricated prices, heuristic model labels, user accounts or simulated successes.

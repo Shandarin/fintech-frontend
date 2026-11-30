@@ -1,109 +1,200 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import notices from '../../THIRD_PARTY_NOTICES.md?raw';
 import { useApp } from '../state/AppContext';
 import { Brand, Icon } from './Icon';
-import { Button, IconButton, Modal, SearchBox } from './ui';
+import { IconButton, Modal, SearchBox } from './ui';
 import { pages } from '../services/pagedApi';
-import { NAV, SEARCH_DESTINATIONS } from '../config/navigation';
+import { MARKET_SHORTCUTS, NAV, SEARCH_DESTINATIONS } from '../config/navigation';
 import { assetFromApi, type AssetRow } from '../features/market/assets';
 
+const reportHref = '#/data?tab=financials';
+const navLinks = NAV.map(n => ({ ...n, href: `#/${n.route}` }));
+const report = MARKET_SHORTCUTS.find(item => item.href === reportHref);
+const primaryLinks = navLinks.filter(n => n.group === 'market').flatMap(n =>
+  n.route === 'data' && report ? [n, { ...n, href: report.href, name: report.title, icon: 'financials' }] : [n]
+);
+const tools = navLinks.filter(n => n.group === 'tools');
+
+function showingFinancials() {
+  return new URLSearchParams(window.location.hash.split('?')[1]).get('tab') === 'financials';
+}
+
+function CommandSearch({ onClose }: { onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [assets, setAssets] = useState<string[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setStatus('loading');
+    pages<AssetRow>('market-api/v1/assets', controller.signal).then(rows => {
+      if (controller.signal.aborted) return;
+      const ids = rows.flatMap(row => {
+        try {
+          const asset = assetFromApi(row);
+          return asset ? [asset.id] : [];
+        } catch { return []; }
+      });
+      setAssets(ids);
+      setStatus('ready');
+    }).catch(() => { if (!controller.signal.aborted) setStatus('error'); });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const term = query.trim().toLowerCase();
+  const destinations = SEARCH_DESTINATIONS.filter(n => !term || n.name.toLowerCase().includes(term));
+  const matches = term ? assets.filter(id => id.toLowerCase().includes(term)).slice(0, 12) : [];
+
+  function navigateResults(event: React.KeyboardEvent) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const links = Array.from(results.current?.querySelectorAll<HTMLAnchorElement>('a[href]') || []);
+    if (!links.length) return;
+    const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+    const typing = document.activeElement === input.current;
+    if (!typing && index < 0) return;
+    if (typing && event.key === 'Enter') {
+      event.preventDefault();
+      links[0].click();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = event.key === 'ArrowDown' ? index + 1 : typing ? links.length - 1 : index - 1;
+      if (next < 0 || next >= links.length) input.current?.focus();
+      else links[next].focus();
+    }
+  }
+
+  return <Modal title="搜索" onClose={onClose}>
+    <div className="workbench-command" onKeyDown={navigateResults}>
+      <SearchBox inputRef={input} value={query} onChange={setQuery} placeholder="资产名称、代码或功能"/>
+      <div ref={results} className="command-results">
+        {matches.length > 0 && <><h3>资产</h3>{matches.map(id =>
+          <a key={id} href={`#/data?tab=history&asset=${encodeURIComponent(id)}`} onClick={onClose}>
+            <Icon name="chart" size={16}/><span>{id}</span><Icon name="arrow" size={14}/>
+          </a>
+        )}</>}
+        {destinations.length > 0 && <><h3>功能</h3>{destinations.map(n =>
+          <a key={n.href} href={n.href} onClick={onClose}>
+            <Icon name={n.href === reportHref ? 'financials' : n.icon} size={16}/>
+            <span>{n.name}</span><Icon name="arrow" size={14}/>
+          </a>
+        )}</>}
+        {term && status === 'loading' && <p className="search-status" role="status"><Icon name="refresh" className="spin" size={14}/>搜索中</p>}
+        {term && status === 'error' && <div className="search-status" role="status">资产搜索暂不可用<button type="button" onClick={() => setAttempt(n => n + 1)}>重试</button></div>}
+        {term && status === 'ready' && !destinations.length && !matches.length && <p className="search-status" role="status">未找到匹配结果</p>}
+      </div>
+    </div>
+  </Modal>;
+}
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const app = useApp();
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [mobile, setMobile] = useState(false);
-  const [search, setSearch] = useState(false);
-  const [query, setQuery] = useState('');
-  const [catalog, setCatalog] = useState<AssetRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searchError, setSearchError] = useState(false);
-  const [notices, setNotices] = useState(false);
-  const toolsRef = useRef<HTMLDivElement>(null);
-  const toolTrigger = useRef<HTMLButtonElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
-  const mainNav = NAV.filter(n => n.group === 'market');
-  const toolNav = NAV.filter(n => n.group === 'tools');
+  const [overlay, setOverlay] = useState<'search' | 'navigation' | 'notices' | null>(null);
+  const [financialTab, setFinancialTab] = useState(showingFinancials);
+  const current = app.route === 'data' && financialTab ? reportHref : `#/${app.route}`;
+  const currentName = primaryLinks.find(n => n.href === current)?.name || NAV.find(n => n.route === app.route)?.name;
+  const toolIsActive = tools.some(n => n.href === current);
+  const shortcut = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault(); setQuery(''); setSearch(true);
+    function onShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setToolsOpen(false);
+        setOverlay('search');
       }
-      if (e.key === 'Escape') { setToolsOpen(false); setMobile(false); }
-    };
-    const outside = (e: MouseEvent) => {
-      if (!toolsRef.current?.contains(e.target as Node)) setToolsOpen(false);
-    };
-    const navigation = () => { setToolsOpen(false); setMobile(false); setSearch(false); };
-    window.addEventListener('keydown', key);
-    document.addEventListener('mousedown', outside);
-    window.addEventListener('hashchange', navigation);
+    }
+    function onNavigate() {
+      setFinancialTab(showingFinancials());
+      setToolsOpen(false);
+      setOverlay(null);
+    }
+    window.addEventListener('keydown', onShortcut);
+    window.addEventListener('hashchange', onNavigate);
     return () => {
-      window.removeEventListener('keydown', key);
-      document.removeEventListener('mousedown', outside);
-      window.removeEventListener('hashchange', navigation);
+      window.removeEventListener('keydown', onShortcut);
+      window.removeEventListener('hashchange', onNavigate);
     };
   }, []);
+
   useEffect(() => {
-    document.title = `${NAV.find(n => n.route === app.route)?.name || 'FinTech'} · FinTech`;
-  }, [app.route]);
+    document.title = currentName ? `${currentName} · FinTech` : 'FinTech';
+  }, [currentName]);
+
   useEffect(() => {
-    if (!search) return;
-    const c = new AbortController();
-    setLoading(true); setSearchError(false); setCatalog([]);
-    pages<AssetRow>('market-api/v1/assets', c.signal).then(rows => {
-      if (c.signal.aborted) return;
-      setCatalog(rows.filter(row => {
-        try { return assetFromApi(row) !== null; }
-        catch { return false; }
-      }));
-    }).catch(() => { if (!c.signal.aborted) setSearchError(true); })
-      .finally(() => { if (!c.signal.aborted) setLoading(false); });
-    return () => c.abort();
-  }, [search]);
-  const closeMenus = () => { setMobile(false); setToolsOpen(false); setSearch(false); };
-  const term = query.trim().toLowerCase();
-  const links = SEARCH_DESTINATIONS.filter(n => !term || n.name.toLowerCase().includes(term));
-  const assetResults = term ? catalog.filter(a => a.asset_id.toLowerCase().includes(term)).slice(0, 12) : [];
+    if (overlay !== 'navigation' || !window.matchMedia) return;
+    const desktop = window.matchMedia('(min-width: 851px)');
+    const resize = () => { if (desktop.matches) setOverlay(null); };
+    desktop.addEventListener('change', resize);
+    return () => desktop.removeEventListener('change', resize);
+  }, [overlay]);
+
+  function closeMenus() { setToolsOpen(false); setOverlay(null); }
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>跳转到内容</a>
-    <header className="site-header">
-      <div className="header-inner">
-        <a href="#/overview" className="brand-home" aria-label="FinTech 首页" onClick={closeMenus}><Brand/></a>
-        <nav className="primary-nav" aria-label="主要导航">
-          {mainNav.map(n => <a key={n.route} href={`#/${n.route}`} className={app.route === n.route ? 'active' : ''} aria-current={app.route === n.route ? 'page' : undefined}>{n.name}</a>)}
-          <div className="tools-anchor" ref={toolsRef} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setToolsOpen(false); }}>
-            <button ref={toolTrigger} type="button" className={`tools-trigger ${toolNav.some(n => n.route === app.route) ? 'active' : ''}`} aria-expanded={toolsOpen} aria-controls="tools-navigation" onClick={() => setToolsOpen(v => !v)} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setToolsOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>('#tools-navigation a')?.focus()); } }}>工具<Icon name="down" size={13}/></button>
-            {toolsOpen && <div id="tools-navigation" className="tools-menu" onKeyDown={e => { if (e.key === 'Escape') { setToolsOpen(false); toolTrigger.current?.focus(); } }}>
-              {toolNav.map(n => <a href={`#/${n.route}`} key={n.route} onClick={closeMenus} aria-current={app.route === n.route ? 'page' : undefined}><Icon name={n.icon} size={18}/><span>{n.name}</span><Icon name="chevron" size={13}/></a>)}
-            </div>}
-          </div>
+    <header className="workbench-header">
+      <div className="workbench-bar">
+        <a href="#/overview" className="workbench-home" aria-label="FinTech 首页" onClick={closeMenus}><Brand/></a>
+        <nav className="workbench-primary" aria-label="主要导航">
+          {primaryLinks.map(n => <a href={n.href} key={n.href} aria-current={n.href === current ? 'page' : undefined}>
+            {n.name}
+          </a>)}
+          <Menu.Root open={toolsOpen} onOpenChange={setToolsOpen} modal={false}>
+            <Menu.Trigger className="workbench-tools-trigger" data-active={toolIsActive || undefined}>
+              工具<Icon name="down" size={13}/>
+            </Menu.Trigger>
+            <Menu.Portal><Menu.Positioner className="workbench-menu-positioner" align="start" sideOffset={6}>
+              <Menu.Popup id="tools-navigation" className="workbench-menu" aria-label="工具">
+                {tools.map(n => <Menu.LinkItem key={n.href} href={n.href} label={n.name} closeOnClick aria-current={n.href === current ? 'page' : undefined}>
+                  <Icon name={n.icon} size={16}/><span>{n.name}</span>
+                  {n.href === current && <Icon name="check" size={14}/>}
+                </Menu.LinkItem>)}
+              </Menu.Popup>
+            </Menu.Positioner></Menu.Portal>
+          </Menu.Root>
         </nav>
-        <div className="header-actions">
-          <button type="button" className="global-search" aria-label="搜索资产与功能" onClick={() => { setQuery(''); setSearch(true); }}><Icon name="search" size={18}/><span>搜索资产与功能</span><kbd>⌘ / Ctrl K</kbd></button>
-          <a className="header-settings" href="#/settings" aria-label="显示设置" title="显示设置"><Icon name="settings" size={19}/></a>
-          <IconButton icon={mobile ? 'close' : 'menu'} label={mobile ? '关闭导航' : '展开导航'} className="mobile-nav" aria-expanded={mobile} aria-controls="mobile-navigation" onClick={() => setMobile(v => !v)}/>
+        <div className="workbench-actions">
+          <button className="workbench-search" type="button" aria-label="搜索资产与功能" aria-haspopup="dialog" onClick={() => setOverlay('search')}>
+            <Icon name="search" size={16}/><span>搜索资产与功能</span><kbd>{shortcut}</kbd>
+          </button>
+          <a className="workbench-settings" href="#/settings" aria-label="显示设置" title="显示设置" aria-current={app.route === 'settings' ? 'page' : undefined}>
+            <Icon name="settings" size={18}/>
+          </a>
+          <IconButton className="workbench-mobile-trigger" icon="menu" label="展开导航" aria-expanded={overlay === 'navigation'}
+            aria-controls="mobile-navigation" aria-haspopup="dialog" onClick={() => setOverlay('navigation')}/>
         </div>
       </div>
-      {mobile && <nav id="mobile-navigation" className="mobile-navigation" aria-label="移动导航">
-        {NAV.map(n => <a href={`#/${n.route}`} key={n.route} onClick={closeMenus} aria-current={app.route === n.route ? 'page' : undefined}><Icon name={n.icon} size={18}/>{n.name}<Icon name="chevron" size={14}/></a>)}
-      </nav>}
     </header>
     <div className="main-shell">
       <main id="main-content" tabIndex={-1} className="content" key={app.route}>{children}</main>
-      <footer className="app-footer"><span>FinTech</span><div><a href="#/data?tab=calendar">经济日历</a><a href="#/quality">数据管理</a><button type="button" onClick={() => setNotices(true)}>第三方声明</button></div></footer>
+      <footer className="app-footer workbench-footer">
+        <span>FinTech</span>
+        <div><a href="#/data?tab=calendar">经济日历</a><a href="#/quality">数据管理</a><button type="button" onClick={() => setOverlay('notices')}>第三方声明</button></div>
+      </footer>
     </div>
-    <div className="toast-stack" aria-live="polite">{app.toasts.map(t => <div key={t.id} className={`toast toast-${t.tone}`} role="status"><Icon name={t.tone === 'error' ? 'warning' : t.tone === 'success' ? 'check' : 'info'} size={18}/><span>{t.message}</span><IconButton icon="close" label="关闭通知" onClick={() => app.dismissToast(t.id)}/></div>)}</div>
-    {notices && <Modal title="第三方声明" onClose={() => setNotices(false)}><div className="license-credit"><strong>Highcharts Stock</strong><span>Highsoft AS</span><a href="https://www.highcharts.com/products/stock/" target="_blank" rel="noreferrer">产品与许可<Icon name="external" size={14}/></a></div></Modal>}
-    {search && <Modal title="搜索" onClose={() => setSearch(false)}>
-      <SearchBox inputRef={searchInput} value={query} onChange={setQuery} placeholder="资产名称、代码或功能"/>
-      <div className="command-results">
-        {assetResults.length > 0 && <><h3>资产</h3>{assetResults.map(a => <a key={a.asset_id} href={`#/data?tab=history&asset=${encodeURIComponent(a.asset_id)}`} onClick={closeMenus}><Icon name="chart"/><span>{a.asset_id}</span><Icon name="arrow" size={15}/></a>)}</>}
-        {links.length > 0 && <><h3>功能</h3>{links.map(n => <a key={n.href} href={n.href} onClick={closeMenus}><Icon name={n.icon}/><span>{n.name}</span><Icon name="arrow" size={15}/></a>)}</>}
-        {loading && term && <span className="loading-inline" role="status"><Icon name="refresh" className="spin" size={15}/>搜索中</span>}
-        {searchError && term && <span className="search-status" role="status">资产搜索暂不可用</span>}
-        {term && !loading && !searchError && !links.length && !assetResults.length && <p className="search-status" role="status">未找到匹配结果</p>}
-      </div>
+    <div className="toast-stack" aria-live="polite">{app.toasts.map(t => <div key={t.id} className={`toast toast-${t.tone}`} role="status">
+      <Icon name={t.tone === 'error' ? 'warning' : t.tone === 'success' ? 'check' : 'info'} size={18}/>
+      <span>{t.message}</span><IconButton icon="close" label="关闭通知" onClick={() => app.dismissToast(t.id)}/>
+    </div>)}</div>
+    {overlay === 'navigation' && <Modal title="导航" onClose={closeMenus}>
+      <nav id="mobile-navigation" className="workbench-mobile-menu" aria-label="移动导航">
+        {[primaryLinks, tools].map((group, index) => <div key={index}>{group.map(n =>
+          <a key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined} onClick={closeMenus}>
+            <Icon name={n.icon} size={17}/><span>{n.name}</span><Icon name={n.href === current ? 'check' : 'chevron'} size={14}/>
+          </a>
+        )}</div>)}
+      </nav>
+    </Modal>}
+    {overlay === 'search' && <CommandSearch onClose={closeMenus}/>}
+    {overlay === 'notices' && <Modal title="第三方声明" onClose={closeMenus}>
+      <div className="license-credit"><strong>Highcharts Stock</strong><span>Highsoft AS</span><a href="https://www.highcharts.com/products/stock/" target="_blank" rel="noreferrer">产品与许可<Icon name="external" size={14}/></a></div>
+      <details className="mt-4"><summary className="cursor-pointer font-medium">第三方组件及许可证全文</summary>
+        <pre className="mt-3 text-xs leading-relaxed whitespace-pre-wrap break-words">{notices}</pre>
+      </details>
     </Modal>}
   </div>;
 }

@@ -72,7 +72,7 @@ with sync_playwright() as pw:
         # The main quote is formatted to two decimals; its tooltip retains the exact API value.
         assert isclose(float(price.inner_text().replace(",", "")), float(state["close"]), rel_tol=0, abs_tol=0.00500001)
         for name, value in expected_features.items():
-            expect(page.locator("dt").filter(has_text={"return_1d":"单日对数收益率","momentum_5d":"5 日动量","momentum_20d":"20 日动量","volatility_20d":"20 日年化波动率","ma_deviation_20d":"20 日均线偏离","drawdown_60d":"60 日回撤"}[name]).locator("..").locator("dd")).to_have_text(f"{value:.6f}")
+            expect(page.locator("dt").filter(has_text={"return_1d":"单日对数收益率","momentum_5d":"5 日动量","momentum_20d":"近 20 个交易日涨跌幅","volatility_20d":"20 日年化波动率","ma_deviation_20d":"20 日均线偏离","drawdown_60d":"60 日回撤"}[name]).locator("..").locator("dd")).to_have_text(f"{value:.6f}")
         probabilities = [f"{p * 100:.2f}%" for p in state["probabilities"]]
         expect(page.locator(".replay-probabilities > span > b")).to_have_text(probabilities)
     print(f"PASS {sid}: 30 dates, snapshot/API/UI close, six features and three probabilities")

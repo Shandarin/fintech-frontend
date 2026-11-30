@@ -1,3 +1,4 @@
+import { Table } from '../components/ui/table';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Info, Modal, Notice, PageHead, SearchBox, Tabs } from '../components/ui';
 import { pages } from '../services/pagedApi';
@@ -59,7 +60,7 @@ export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactE
       {!!data.issues.length && <div><span>质量提示</span><strong>{data.issues.length.toLocaleString()}</strong></div>}
     </div>}
     {visibleCount > 0 && <Card className="table-card import-table-card">
-      <div className="table-scroll"><table className="data-table">
+      <div className="table-scroll"><Table className="data-table">
         <thead>{quality ? <tr><th>质量提示</th><th>来源</th><th>级别</th><th className="numeric">涉及记录</th><th><span className="sr-only">操作</span></th></tr>
           : showRuns ? <tr><th>来源</th><th>类型</th><th>导入状态</th><th className="numeric">接收</th><th className="numeric">拒收</th><th><span className="sr-only">操作</span></th></tr>
           : <tr><th>来源</th><th>类型</th></tr>}</thead>
@@ -75,7 +76,7 @@ export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactE
           <td className="numeric">{numberLabel(run.accepted_records)}</td><td className="numeric">{numberLabel(run.rejected_records)}</td>
           <td><Button variant="ghost" onClick={() => setDetail(run)}>查看批次</Button></td>
         </tr>) : visibleSources.slice(windowStart,pageEnd).map(source => <tr key={source.source_id}><td className="source-file" title={source.relative_path || source.source_id}>{fileName(source.relative_path || source.source_id)}</td><td>{kinds[source.kind] || source.kind}</td></tr>)}</tbody>
-      </table></div>
+      </Table></div>
       <div className="table-footer"><span>{visibleCount.toLocaleString()} 项</span>{pageCount > 1 && <div><Button disabled={!current} onClick={() => setPage(current-1)}>上一页</Button><span>{current+1} / {pageCount}</span><Button disabled={current+1>=pageCount} onClick={() => setPage(current+1)}>下一页</Button></div>}</div>
     </Card>}
     {detail && <Modal title={'rule_id' in detail ? '质量详情' : '导入批次'} onClose={() => setDetail(undefined)}>

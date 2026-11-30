@@ -1,3 +1,5 @@
+import { Input } from '../components/ui/input';
+import { NativeSelect } from '../components/ui/native-select';
 import { RetryNotice, LoadingStatus } from '../components/RequestStatus';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AssetNews } from '../features/documents/Documents';
@@ -141,10 +143,10 @@ export default function HistoricalQuotes(): React.ReactElement {
           <button type="button" className={!watchedOnly ? 'selected' : ''} aria-pressed={!watchedOnly} onClick={() => setWatchedOnly(false)}>全部</button>
           <button type="button" className={watchedOnly ? 'selected' : ''} aria-pressed={watchedOnly} onClick={() => setWatchedOnly(true)}>自选</button>
         </div>
-        <label className="market-asset-search"><Icon name="search" size={17} /><input type="search" aria-label="搜索资产" placeholder="搜索资产" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        {groups.length > 1 && <select className="market-group-select" aria-label="资产类别" value={group} onChange={event => setGroup(event.target.value)}>
+        <label className="market-asset-search"><Icon name="search" size={17} /><Input type="search" aria-label="搜索资产" placeholder="搜索资产" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        {groups.length > 1 && <NativeSelect className="market-group-select" aria-label="资产类别" value={group} onChange={event => setGroup(event.target.value)}>
           <option value="">全部类别</option>{groups.map(name => <option key={name} value={name}>{name}</option>)}
-        </select>}
+        </NativeSelect>}
         <div className="market-asset-list">
           {Array.from(new Set(filtered.map(item => item.group))).map(name => <section key={name}>
             {!group && name && <h2 className="market-asset-group">{name}</h2>}
@@ -167,7 +169,7 @@ export default function HistoricalQuotes(): React.ReactElement {
               <div className="quote-asof">{label} · <time dateTime={last.business_date}>{last.business_date}</time></div>
             </div>
             <div className="quote-tools"><div className="quote-actions"><Button icon="download" onClick={() => downloadCsv(`${id}-历史行情.csv`, ['日期', label, '日收益率'], rows.map(row => [row.business_date, row.value, row.daily_return]))}>导出全部</Button><Button icon="refresh" busy={catalogLoading || loading} onClick={() => setReload(value => value + 1)}>刷新</Button></div>
-          {sessions.length > 0 && <div className="quote-overlay-control"><Field label="状态叠加"><select value={session} onChange={event => setSession(event.target.value)}><option value="">不叠加</option>{sessions.map((item, index) => <option key={item.session_id} value={item.session_id}>{item.start_date} 至 {item.end_date}{sessions.some((other, otherIndex) => otherIndex !== index && other.start_date === item.start_date && other.end_date === item.end_date) ? ` · ${index + 1}` : ''}</option>)}</select></Field></div>}
+          {sessions.length > 0 && <div className="quote-overlay-control"><Field label="状态叠加"><NativeSelect value={session} onChange={event => setSession(event.target.value)}><option value="">不叠加</option>{sessions.map((item, index) => <option key={item.session_id} value={item.session_id}>{item.start_date} 至 {item.end_date}{sessions.some((other, otherIndex) => otherIndex !== index && other.start_date === item.start_date && other.end_date === item.end_date) ? ` · ${index + 1}` : ''}</option>)}</NativeSelect></Field></div>}
             </div>
           </div>
           {overlayError && <div className="quote-overlay-feedback"><RetryNotice message={overlayError} onRetry={() => setOverlayReload(value => value + 1)}/></div>}

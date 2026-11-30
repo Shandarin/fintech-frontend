@@ -1,3 +1,6 @@
+import { Input } from './ui/input';
+import { NativeSelect } from './ui/native-select';
+import { Table } from './ui/table';
 import React,{useEffect,useRef,useState} from 'react';
 import Highcharts from 'highcharts/highstock.js';
 import {PRIMARY_SERIES_COLOR} from '../styles/palette';
@@ -40,7 +43,7 @@ export function AddWatchlist({market}:{market:RealtimeMarket}) {
   const submit=()=>{if(matches.length===1)void add(matches[0].instrument_id);else setError(matches.length?'请选择具体市场的资产':loading?'正在搜索，请稍候':'没有找到支持的证券');};
   return <><IconButton icon="plus" label="添加自选" onClick={()=>{setOpen(true);setError('');}}/>
     {open && <Modal title="添加自选" onClose={()=>{if(!adding){setOpen(false);setCode('');}}} footer={<Button variant="primary" disabled={!code.trim() || adding} busy={adding} onClick={submit}>添加</Button>}>
-      <form onSubmit={e=>{e.preventDefault();if(!adding)submit();}}><Field label="代码或名称" error={error}><input value={code} disabled={adding} onChange={e=>setCode(e.target.value)} placeholder="例如 600036、招商银行、00700" autoComplete="off"/></Field></form>
+      <form onSubmit={e=>{e.preventDefault();if(!adding)submit();}}><Field label="代码或名称" error={error}><Input value={code} disabled={adding} onChange={e=>setCode(e.target.value)} placeholder="例如 600036、招商银行、00700" autoComplete="off"/></Field></form>
       {loading && <p role="status">{found?.status==='PENDING'?'等待来源请求预算…':'正在搜索证券…'}</p>}
       {matches.length>0 && <div className="realtime-code-matches">{matches.map(i=><Button key={i.instrument_id} disabled={adding} onClick={()=>void add(i.instrument_id)}>{instrumentName(i.instrument_id)} · {i.venue} · {i.asset_type}</Button>)}</div>}
       {!loading && found?.status==='OK' && !matches.length && <p>没有找到支持的股票、ETF 或指数。</p>}
@@ -82,8 +85,8 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
   const venueName=(v:string)=>({XSHG:'沪市',XSHE:'深市',XHKG:'港股',US:'美股',OTC:'外汇',SPOT:'外汇'} as Record<string,string>)[v]||v;
   return <div className="realtime-table-panel">
     <Status market={market}/>
-    <div className="realtime-table-scroll"><table className="realtime-table">
-      <thead><tr><th scope="col"><select aria-label="自选市场" value={venues.includes(venue)?venue:'ALL'} onChange={e=>setVenue(e.target.value)}><option value="ALL">全部</option>{venues.map(v=><option key={v} value={v}>{venueName(v)}</option>)}</select></th>
+    <div className="realtime-table-scroll"><Table className="realtime-table">
+      <thead><tr><th scope="col"><NativeSelect aria-label="自选市场" value={venues.includes(venue)?venue:'ALL'} onChange={e=>setVenue(e.target.value)}><option value="ALL">全部</option>{venues.map(v=><option key={v} value={v}>{venueName(v)}</option>)}</NativeSelect></th>
         <th scope="col" aria-sort={sort==='ASC'?'ascending':sort==='DESC'?'descending':'none'}><button type="button" onClick={()=>setSort(sort==='ASC'?'DESC':'ASC')}>当前价 <span aria-hidden="true">{sort==='ASC'?'↑':sort==='DESC'?'↓':'↕'}</span></button></th>
         <th scope="col">涨跌幅</th><th scope="col">成交量</th><th scope="col">总市值</th><th scope="col">年初至今</th><th scope="col"><Info label="自选指标说明">涨跌幅按当前成交价或指数值相对上一交易日收盘价计算；缺少有效昨收价或交易日期不匹配时显示 —。成交量、市值及年初至今收益尚未提供。外汇参考汇率不是可成交报价。</Info></th>
       </tr></thead>
@@ -100,7 +103,7 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
           <td><div className="realtime-row-actions"><Info label={instrumentName(id)+'报价详情'}>{view?<>{q.provider} · {q.feed} · {issueText(view.freshness)}<br/>{fields.map(({label,price})=><span key={label}>{label}来源时间：{price.source_time?new Date(price.source_time).toLocaleString('zh-CN'):'未知'}<br/></span>)}来源状态：{view.source_health}<br/>数据等级：{q.data_tier}；延迟：{q.delay_seconds===null?'未知':q.delay_seconds+' 秒'}；市场状态：{q.market_status}</>:'等待报价'}</Info><IconButton icon="close" label={'移除'+instrumentName(id)} onClick={()=>market.setWatch(market.watch.filter(item=>item!==id))}/></div></td>
         </tr>;
       })}</tbody>
-    </table></div>
+    </Table></div>
     {!market.watch.length && <p className="realtime-empty">点击右上角 ＋ 添加自选。</p>}
   </div>;
 }
@@ -119,16 +122,16 @@ function MinuteChart({data}:{data:Intraday}) {
     });return ()=>chart.destroy();
   },[data]);
   return <><div ref={host} role="img" aria-label={`${instrumentName(data.instrument_id)} ${data.trading_date} 分时走势图`}/>
-    <label className="field">查看分钟数据<select value={point?.time||''} onChange={e=>setPoint(data.points.find(p=>p.time===e.target.value))}>{data.points.map(p=><option key={p.time} value={p.time}>{new Date(p.time).toLocaleTimeString('zh-CN',{timeZone:data.timezone,hour:'2-digit',minute:'2-digit'})} · {p.price} {data.currency}</option>)}</select></label>
+    <label className="field">查看分钟数据<NativeSelect value={point?.time||''} onChange={e=>setPoint(data.points.find(p=>p.time===e.target.value))}>{data.points.map(p=><option key={p.time} value={p.time}>{new Date(p.time).toLocaleTimeString('zh-CN',{timeZone:data.timezone,hour:'2-digit',minute:'2-digit'})} · {p.price} {data.currency}</option>)}</NativeSelect></label>
   </>;
 }
 export function IntradayWidget({market}:{market:RealtimeMarket}) {
   const result=market.intraday,data=result?.data;
   const today=data?new Intl.DateTimeFormat('en-CA',{timeZone:data.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()):'';
   return <div className="card-inner">
-    <div className="realtime-chart-toolbar"><label>自选资产 <select value={market.selected} onChange={e=>market.setSelected(e.target.value)} aria-label="走势资产">
+    <div className="realtime-chart-toolbar"><label>自选资产 <NativeSelect value={market.selected} onChange={e=>market.setSelected(e.target.value)} aria-label="走势资产">
       {!market.watch.length && <option value="">请先添加自选</option>}{market.watch.map(id=><option key={id} value={id}>{instrumentName(id)}</option>)}
-    </select></label><Status market={market}/></div>
+    </NativeSelect></label><Status market={market}/></div>
     <RetryNotice message={market.intradayError} onRetry={market.retry}/>
     {data ? <><p><strong>{data.trading_date===today?'今日':'最近来源交易日'} · {data.trading_date}</strong> · 腾讯 · {data.timezone} · {issueText(result.freshness||'UNKNOWN')}</p>
       {data.trading_date!==today && <Info label="交易日期说明">休市或来源尚未更新时显示最近来源交易日，不将旧数据标为今日行情。</Info>}

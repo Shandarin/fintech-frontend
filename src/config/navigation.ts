@@ -17,6 +17,7 @@ export const MARKET_SHORTCUTS = [
   { title: '宏观指标', icon: 'globe', href: '#/data?tab=macro', color: 'olive' },
   { title: '经济日历', icon: 'calendar', href: '#/data?tab=calendar', color: 'gold' },
   { title: '资讯研报', icon: 'book', href: '#/data?tab=news', color: 'plum' },
+  { title: '财报分析', icon: 'chart', href: '#/data?tab=financials', color: 'orange' },
 ];
 export const SEARCH_DESTINATIONS = [
   ...NAV.map(item => ({ name: item.name, icon: item.icon, href: `#/${item.route}` })),

@@ -1,7 +1,50 @@
-{
-  "status": "NOT_RUN",
-  "date": "2026-11-07",
-  "suite": "tests/browser_smoke.py",
-  "reason": "本次运行环境无法启动本地 Chromium，云浏览器无法访问该本地预览。未完成真实浏览器视觉和响应式验收。",
-  "replacement_check": "docs/ui-contract-results.json（DOM/状态检查，不等于浏览器布局检查）"
-}
+[
+  {
+    "name": "empty API: no financial placeholders or legacy demo state",
+    "result": "PASS"
+  },
+  {
+    "name": "all live routes render with empty contracts and no empty data tables",
+    "result": "PASS"
+  },
+  {
+    "name": "tools navigation exposes actual data capabilities",
+    "result": "PASS"
+  },
+  {
+    "name": "keyboard global search deep-links to economic calendar",
+    "result": "PASS"
+  },
+  {
+    "name": "financials has a direct navigation entry with accurate current state",
+    "result": "PASS"
+  },
+  {
+    "name": "tabs support arrow keys and stable deep links",
+    "result": "PASS"
+  },
+  {
+    "name": "display preferences persist; reset consequences and cancellation work",
+    "result": "PASS"
+  },
+  {
+    "name": "API mutations require a concrete confirmation before any request",
+    "result": "PASS"
+  },
+  {
+    "name": "empty API response hides output card while retaining real status",
+    "result": "PASS"
+  },
+  {
+    "name": "failed APIs have retry controls and never synthesize output",
+    "result": "PASS"
+  },
+  {
+    "name": "five viewport sizes and mobile menu navigation",
+    "result": "PASS"
+  },
+  {
+    "name": "no demo requests, complete portable styles, no runtime exceptions",
+    "result": "PASS"
+  }
+]

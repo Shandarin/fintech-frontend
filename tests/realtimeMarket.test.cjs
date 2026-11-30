@@ -73,6 +73,10 @@ test('proxy adds the credential only to realtime requests and middleware fails c
   let auth;const outgoing={setHeader:(name,value)=>{auth=value;},destroy:()=>assert.fail()};
   forward(outgoing,{...request,url:'/api/v1/market/realtime/instruments'});assert.equal(auth,'Bearer server-secret');
   auth=undefined;forward(outgoing,{...request,url:'/api/v1/market/latest'});assert.equal(auth,undefined);
+  const filing='/api/v1/filings/'+'a'.repeat(64);
+  forward(outgoing,{...request,url:filing+'/ocr?from=4&to=5'});assert.equal(auth,'Bearer server-secret');
+  auth=undefined;forward(outgoing,{...request,url:filing+'/original'});assert.equal(auth,undefined);
+  handler({...request,url:filing.replace('/api/','/market-api/')+'/ocr',headers:{...request.headers,'sec-fetch-site':'cross-site'}},denied,()=>assert.fail());assert.equal(denied.statusCode,403);
 });
 
 test('real search preserves security names and fails on malformed search results',async()=>{

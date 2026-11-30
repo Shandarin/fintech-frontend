@@ -51,8 +51,8 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
  });
  await check('Only backed tools appear in primary navigation',async()=>{
   byText('button','工具').click();await wait();
-  const links=[...doc.querySelectorAll('#tools-navigation a')].map(el=>el.textContent.trim());
-  assert.deepEqual(links,['数据管理','数据溯源','API 访问','显示设置']);
+  const links=[...doc.querySelectorAll('#tools-navigation a[role="menuitem"]')].map(el=>el.textContent.trim());
+  assert.deepEqual(links,['监控中心','数据管理','数据溯源','API 访问','显示设置']);
  });
  await check('Search keyboard shortcut and deep-link navigation',async()=>{
   w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));await wait();
@@ -111,11 +111,13 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
  });
  await check('Mobile navigation links close the disclosure after navigation',async()=>{
   const toggle=doc.querySelector('[aria-controls="mobile-navigation"]');toggle.click();await wait();assert(doc.querySelector('#mobile-navigation'));
+  assert.equal(byText('#mobile-navigation a','财报分析')?.getAttribute('href'),'#/data?tab=financials');
   [...doc.querySelectorAll('#mobile-navigation a')].find(el=>el.textContent==='行情中心').click();await wait();assert(!doc.querySelector('#mobile-navigation'));assert.equal(doc.querySelector('h1').textContent,'行情中心');
  });
  await check('Application has no runtime errors, demo imports or demo requests',async()=>{
   assert.equal(errors.length,0,JSON.stringify(errors));assert(requests.every(r=>!r.url.includes('dataset=demo')));assert(!html.includes('"src/data/mock.ts":'));
-  assert(html.includes('.research-controls{') && html.includes('.api-console-layout{') && html.includes('.market-layout {'));
+  const styles = [...doc.querySelectorAll('style')].map(style => style.textContent).join('\n');
+  for (const selector of ['.research-controls', '.api-console-layout', '.market-layout']) assert(styles.includes(selector), selector);
  });
  fs.writeFileSync(output,JSON.stringify({environment:'JSDOM (DOM/state only; no browser layout claims)',financialFixtures:'none; only empty responses and explicit failures',results},null,2)+'\n');
  console.log('TOTAL',results.length,'PASS',results.filter(r=>r.result==='PASS').length);console.log('ERRORS',errors);

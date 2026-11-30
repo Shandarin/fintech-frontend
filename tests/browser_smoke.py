@@ -92,11 +92,17 @@ with sync_playwright() as pw:
     run('all live routes render with empty contracts and no empty data tables', route_checks)
 
     def tools_navigation():
-        page.get_by_role('button', name='工具', exact=True).click()
+        trigger = page.get_by_role('button', name='工具', exact=True)
+        trigger.focus()
+        page.keyboard.press('ArrowDown')
         menu = page.locator('#tools-navigation')
         expect(menu).to_be_visible()
-        assert menu.get_by_role('link').count() == 4
-        menu.get_by_role('link', name='数据管理', exact=True).click()
+        expect(menu.get_by_role('menuitem')).to_have_count(5)
+        expect(menu.get_by_role('menuitem', name='监控中心', exact=True)).to_have_attribute('href', '#/monitoring')
+        page.keyboard.press('Escape')
+        expect(trigger).to_be_focused()
+        trigger.click()
+        menu.get_by_role('menuitem', name='数据管理', exact=True).click()
         expect(page.locator('h1')).to_have_text('数据管理')
         expect(menu).to_have_count(0)
     run('tools navigation exposes actual data capabilities', tools_navigation)
@@ -106,10 +112,21 @@ with sync_playwright() as pw:
         search = page.get_by_role('textbox', name='资产名称、代码或功能')
         expect(search).to_be_focused()
         search.fill('经济日历')
-        page.get_by_role('dialog').get_by_role('link', name='经济日历', exact=True).click()
+        page.keyboard.press('ArrowDown')
+        expect(page.get_by_role('dialog').get_by_role('link', name='经济日历', exact=True)).to_be_focused()
+        page.keyboard.press('Enter')
         expect(page.get_by_role('tab', name='经济日历', exact=True)).to_have_attribute('aria-selected','true')
         expect(page.get_by_role('dialog')).to_have_count(0)
     run('keyboard global search deep-links to economic calendar', global_search)
+
+    def financials_navigation():
+        link = page.get_by_role('navigation', name='主要导航').get_by_role('link', name='财报分析', exact=True)
+        link.click()
+        expect(link).to_have_attribute('aria-current', 'page')
+        expect(page.get_by_role('tab', name='财报分析', exact=True)).to_have_attribute('aria-selected', 'true')
+        page.get_by_role('tab', name='行情', exact=True).click()
+        expect(link).not_to_have_attribute('aria-current', 'page')
+    run('financials has a direct navigation entry with accurate current state', financials_navigation)
 
     def keyboard_tabs():
         go('data?tab=history')
@@ -190,6 +207,7 @@ with sync_playwright() as pw:
         page.get_by_role('button', name='展开导航', exact=True).click()
         nav = page.get_by_role('navigation', name='移动导航')
         expect(nav).to_be_visible()
+        expect(nav.get_by_role('link', name='财报分析', exact=True)).to_have_attribute('href', '#/data?tab=financials')
         nav.get_by_role('link', name='行情中心', exact=True).click()
         expect(nav).to_have_count(0)
         expect(page.locator('h1')).to_have_text('行情中心')

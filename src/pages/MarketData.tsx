@@ -4,12 +4,14 @@ import HistoricalQuotes from './HistoricalQuotes';
 import EconomicCalendar from './EconomicCalendar';
 import { Documents } from '../features/documents/Documents';
 import { Indicators } from '../features/indicators/Indicators';
+import { FinancialReports } from '../features/financials/FinancialReports';
 
 const sections = [
   { id: 'history', label: '行情' },
   { id: 'macro', label: '宏观' },
   { id: 'calendar', label: '经济日历' },
   { id: 'news', label: '资讯研报' },
+  { id: 'financials', label: '财报分析' },
 ];
 
 function selectedSection() {
@@ -34,13 +36,16 @@ export default function MarketData(): React.ReactElement {
   }
 
   return <div className="market-page">
-    <PageHead title="行情中心" />
-    <Tabs items={sections} value={tab} onChange={changeSection} />
-    <div className="market-section">
+    <header className="market-workspace-head">
+      <PageHead title={tab === 'financials' ? '财报分析' : '行情中心'} />
+      <Tabs items={sections} value={tab} onChange={changeSection} />
+    </header>
+    <div className="market-section" role="tabpanel" aria-label={sections.find(section => section.id === tab)?.label}>
       {tab === 'history' && <HistoricalQuotes />}
       {tab === 'macro' && <Indicators />}
       {tab === 'calendar' && <EconomicCalendar />}
       {tab === 'news' && <Documents />}
+      {tab === 'financials' && <FinancialReports />}
     </div>
   </div>;
 }

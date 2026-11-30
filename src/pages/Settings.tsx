@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
+import { Toggle as ColorOption } from '@base-ui/react/toggle';
 import { useApp } from '../state/AppContext';
 import { Button, Card, Info, Modal, PageHead, Toggle } from '../components/ui';
 
@@ -14,14 +16,16 @@ export default function Settings() {
       <Card title="行情显示" className="preferences-card">
         <div className="preference-row preference-row-colors">
           <div className="preference-label">涨跌颜色</div>
-          <div className="color-options" role="group" aria-label="涨跌颜色">
-            <button type="button" className={!app.state.prefs.positiveGreen ? 'selected' : ''} aria-pressed={!app.state.prefs.positiveGreen} onClick={() => setPreference('positiveGreen', false)}>
+          <ToggleGroup className="color-options" aria-label="涨跌颜色"
+            value={[app.state.prefs.positiveGreen ? 'green' : 'red']}
+            onValueChange={([color]) => { if (color) setPreference('positiveGreen', color === 'green'); }}>
+            <ColorOption value="red" className={({ pressed }) => pressed ? 'selected' : ''}>
               <span className="price-color price-color-red">涨</span><span className="price-color price-color-green">跌</span>红涨绿跌
-            </button>
-            <button type="button" className={app.state.prefs.positiveGreen ? 'selected' : ''} aria-pressed={app.state.prefs.positiveGreen} onClick={() => setPreference('positiveGreen', true)}>
+            </ColorOption>
+            <ColorOption value="green" className={({ pressed }) => pressed ? 'selected' : ''}>
               <span className="price-color price-color-green">涨</span><span className="price-color price-color-red">跌</span>绿涨红跌
-            </button>
-          </div>
+            </ColorOption>
+          </ToggleGroup>
         </div>
         <div className="preference-row"><div className="preference-label">紧凑布局</div><Toggle label="紧凑布局" checked={app.state.prefs.compact} onChange={v => setPreference('compact', v)}/></div>
       </Card>

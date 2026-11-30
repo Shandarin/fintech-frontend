@@ -1,3 +1,6 @@
+import { Input } from '../components/ui/input';
+import { NativeSelect } from '../components/ui/native-select';
+import { Table } from '../components/ui/table';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
@@ -193,14 +196,14 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   return <div className="research-page">
     {models.length > 0 && <div className="research-controls">
       <div className="research-controls-fields">
-        <Field label="研究标的"><select value={modelId} disabled={busy} onChange={event => { setModelId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
+        <Field label="研究标的"><NativeSelect value={modelId} disabled={busy} onChange={event => { setModelId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
           {models.map(item => <option key={item.model_id} value={item.model_id}>{item.asset_id}{models.filter(other => other.asset_id === item.asset_id).length > 1 ? ` · ${item.training_end ? item.training_end + ' · ' : ''}${item.model_id.slice(-8)}` : ''}</option>)}
-        </select></Field>
-        {(isReplay || isResearch) && relevantSessions.length > 0 && <Field label="回放记录"><select value={id} disabled={busy} onChange={event => { setId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
+        </NativeSelect></Field>
+        {(isReplay || isResearch) && relevantSessions.length > 0 && <Field label="回放记录"><NativeSelect value={id} disabled={busy} onChange={event => { setId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
           {relevantSessions.map(item => <option key={item.session_id} value={item.session_id}>{item.start_date} — {item.end_date} · {statusTitle(item.status)}{relevantSessions.some(other => other.session_id !== item.session_id && other.start_date === item.start_date && other.end_date === item.end_date && other.status === item.status) ? ' · ' + item.session_id.slice(-8) : ''}</option>)}
-        </select></Field>}
-        {(isReplay || isResearch) && <><Field label="开始日期"><input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
-          <Field label="结束日期"><input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></>}
+        </NativeSelect></Field>}
+        {(isReplay || isResearch) && <><Field label="开始日期"><Input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
+          <Field label="结束日期"><Input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></>}
       </div>
       {isReplay && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
         title={!ready ? '回放服务尚未就绪' : running ? '已有回放任务正在执行' : undefined} onClick={() => { void create(); }}>启动回放</Button>}
@@ -220,31 +223,31 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       <Card className="replay-main-card">
         <div className="replay-quote-head">
           <div><span className="research-eyebrow">{model?.asset_id}</span><h2 title={selected.close}>{Number(selected.close).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</h2><Badge tone="amber">{selected.state_name}</Badge></div>
-          <Field label="交易日期"><select value={rows.some(row => row.business_date === date) ? date : ''} onChange={event => setDate(event.target.value)}>
+          <Field label="交易日期"><NativeSelect value={rows.some(row => row.business_date === date) ? date : ''} onChange={event => setDate(event.target.value)}>
             <option value="">最新交易日</option>{rows.map(row => <option key={row.business_date}>{row.business_date}</option>)}
-          </select></Field>
+          </NativeSelect></Field>
         </div>
         <TimeChart labels={rows.map(row => row.business_date)} series={[{ name: '收盘', values: rows.map(row => Number(row.close)), color: PRIMARY_SERIES_COLOR }]} unit="" height={310}/>
         <div className="replay-state-strip" aria-label="每日市场状态">{rows.map(row => <span key={row.business_date} style={{ background: stateColors[row.state_id % stateColors.length] }} title={`${row.business_date} · ${row.state_name}`}/>)}</div>
         <div className="research-chart-foot"><div className="research-legend">{states.map(([stateId, name]) => <span key={stateId}><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span>)}</div><span>{selected.business_date}</span></div>
       </Card>
       <div className="stats-grid replay-stat-grid">
-        <Stat label="当前状态" value={selected.state_name}/>
+        <Stat label="模型判断的市场状态" value={selected.state_name}/>
         {isFiniteNumber(selectedProbability) && <Stat label="状态归属概率" value={percent(selectedProbability)}/>}
         {streak !== undefined && <Stat label="连续交易日" value={streak}/>}
         <Stat label="区间状态切换" value={Math.max(0, changes.length - 1)}/>
       </div>
       <div className="two-col research-columns">
-        {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{row.state_name}</span></td></tr>)}</tbody></table></div></Card>}
+        {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{row.state_name}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>
           <dl className="key-values research-feature-values">{Object.entries(dayFeatures).filter(([, value]) => isFiniteNumber(value)).map(([key, value]) => <div key={key}><dt>{featureTitle(key)}</dt><dd>{value.toFixed(6)}</dd></div>)}</dl>
           {probabilities.some(isFiniteNumber) && <div className="replay-probabilities">{probabilities.map((value, index) => isFiniteNumber(value) && <span key={index}><i style={{ background: stateColors[index % stateColors.length] }}/>{states.find(([stateId]) => stateId === index)?.[1] || `状态 ${index}`} <b>{percent(value)}</b></span>)}</div>}
         </Card>}
       </div>
       {states.length > 0 && <Card title="区间表现" action={<Info label="区间表现口径">按市场状态汇总区间内的交易日；特征展示该状态完整观测的算术平均值。</Info>}>
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>市场状态</th><th className="numeric">交易日数</th>{profileKeys.map(key => <th key={key} className="numeric">{featureTitle(key)}</th>)}</tr></thead>
+        <div className="table-scroll"><Table className="data-table"><thead><tr><th>市场状态</th><th className="numeric">交易日数</th>{profileKeys.map(key => <th key={key} className="numeric">{featureTitle(key)}</th>)}</tr></thead>
           <tbody>{states.map(([stateId, name]) => { const group = rows.filter(row => row.state_id === stateId); return <tr key={stateId}><td><span className="research-state-label"><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span></td><td className="numeric">{group.length}</td>{profileKeys.map(key => { const values = group.map(row => featureMap.get(row.business_date)?.[key]).filter(isFiniteNumber); return <td key={key} className="numeric">{values.length === group.length ? percent(values.reduce((sum, value) => sum + value, 0) / values.length) : null}</td>; })}</tr>; })}</tbody>
-        </table></div>
+        </Table></div>
       </Card>}
     </>}
 
@@ -258,7 +261,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           <Stat label="区间最低" value={formatFeature(featureValues.reduce((minimum, value) => Math.min(minimum, value)))}/>
         </div>
         <Card title={featureTitle(selectedKey)} className="research-history-card" action={<div className="row-actions"><div className="research-view-switch" role="group" aria-label="特征展示方式"><button type="button" aria-pressed={view === 'chart'} className={view === 'chart' ? 'selected' : ''} onClick={() => setView('chart')}>走势</button><button type="button" aria-pressed={view === 'table'} className={view === 'table' ? 'selected' : ''} onClick={() => setView('table')}>明细</button></div><Button icon="download" variant="ghost" onClick={() => downloadCsv('市场研究-特征.csv', ['日期', '标的', '特征', '原始数值'], featureSeries.map(row => [row.business_date, model?.asset_id || '', featureTitle(selectedKey), row.features[selectedKey]]))}>导出</Button></div>}>
-          {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{rows.find(state => state.business_date === row.business_date)?.state_name}</td></tr>)}</tbody></table></div>}
+          {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><Table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{rows.find(state => state.business_date === row.business_date)?.state_name}</td></tr>)}</tbody></Table></div>}
         </Card>
       </>}
     </>}

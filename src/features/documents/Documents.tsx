@@ -1,3 +1,5 @@
+import { Input } from '../../components/ui/input';
+import { Table } from '../../components/ui/table';
 import React, { useEffect, useRef, useState } from 'react';
 import { RetryNotice, LoadingStatus } from '../../components/RequestStatus';
 import RecordSource from '../../components/RecordSource';
@@ -29,7 +31,7 @@ function SocialSnapshots({ postId }: { postId: string }): React.ReactElement | n
   const columns = Object.entries(SOCIAL_COUNTER_LABELS).filter(([key]) => rows.some(row => present(row.fields[key])));
   const hasDate = rows.some(row => present(row.fields.last_snapshot_at));
   return <details className="document-snapshots"><summary>互动记录 <span>{rows.length}</span></summary>
-    <div className="table-scroll"><table className="data-table"><thead><tr>{hasDate && <th>记录时间</th>}{columns.map(([key, label]) => <th key={key} className="numeric">{label}</th>)}<th>来源</th></tr></thead><tbody>{rows.map(row => <tr key={row.record_id}>{hasDate && <td>{row.fields.last_snapshot_at}</td>}{columns.map(([key]) => <td key={key} className="numeric">{row.fields[key]}</td>)}<td><RecordSource domain="social" recordId={row.record_id} /></td></tr>)}</tbody></table></div>
+    <div className="table-scroll"><Table className="data-table"><thead><tr>{hasDate && <th>记录时间</th>}{columns.map(([key, label]) => <th key={key} className="numeric">{label}</th>)}<th>来源</th></tr></thead><tbody>{rows.map(row => <tr key={row.record_id}>{hasDate && <td>{row.fields.last_snapshot_at}</td>}{columns.map(([key]) => <td key={key} className="numeric">{row.fields[key]}</td>)}<td><RecordSource domain="social" recordId={row.record_id} /></td></tr>)}</tbody></Table></div>
   </details>;
 }
 
@@ -128,7 +130,7 @@ export function Documents(): React.ReactElement {
   return <>
     <div className="market-controls">
       <form className="news-search-form" onSubmit={event => { event.preventDefault(); search(term); }}>
-        <Field label="证券代码"><input type="search" list="news-security-codes" value={draft} onChange={event => setDraft(event.target.value)} /></Field>
+        <Field label="证券代码"><Input type="search" list="news-security-codes" value={draft} onChange={event => setDraft(event.target.value)} /></Field>
         <datalist id="news-security-codes">{suggestions.map(value => <option key={value} value={value} />)}</datalist>
         <Button type="submit" icon="search" variant="primary">搜索</Button>
         {(code || draft) && <Button variant="ghost" onClick={() => { setDraft(''); search(''); }}>全部资料</Button>}

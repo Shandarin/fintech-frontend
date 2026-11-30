@@ -1,3 +1,4 @@
+import { Input } from '../components/ui/input';
 import { RetryNotice, LoadingStatus } from '../components/RequestStatus';
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Field, IconButton } from '../components/ui';
@@ -94,7 +95,7 @@ export default function EconomicCalendar(): React.ReactElement {
         <Button onClick={() => setDate(today)}>今天</Button>
       </div>
       <div className="calendar-date-controls">
-        <Field label="日期"><input type="date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value); }} /></Field>
+        <Field label="日期"><Input type="date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value); }} /></Field>
         <IconButton icon="refresh" label="刷新经济日历" disabled={loading || initialLoading} onClick={retry} />
       </div>
     </div>

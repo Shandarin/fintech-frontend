@@ -14,14 +14,23 @@
     "preview:offline": "node scripts/serve.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "d3-sankey": "^0.12.3",
     "highcharts": "^13.1.1",
+    "lucide-react": "^1.79.0",
     "react": "19.1.1",
-    "react-dom": "19.1.1"
+    "react-dom": "19.1.1",
+    "tailwind-merge": "^3.7.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/d3-sankey": "^0.12.5",
     "@types/react": "19.1.10",
     "@types/react-dom": "19.1.9",
     "@vitejs/plugin-react": "5.0.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "5.8.3",
     "vite": "7.1.3"
   },

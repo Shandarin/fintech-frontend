@@ -4,8 +4,8 @@ export function csvCell(value: unknown): string {
   const safe = /^[=+@\t\r]/.test(s) || (/^-/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;
 }
-export function downloadFile(name: string, content: string, mime = 'text/plain;charset=utf-8') {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+export function downloadFile(name: string, content: string | Blob, mime = 'text/plain;charset=utf-8') {
+  const url = URL.createObjectURL(typeof content === 'string' ? new Blob([content], { type: mime }) : content);
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function downloadCsv(name: string, headers: string[], rows: unknown[][]) { downloadFile(name, '\ufeff' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8'); }

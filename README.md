@@ -1,6 +1,6 @@
 # FinTech
 
-React + TypeScript 金融市场前端。提供行情、宏观指标、经济日历、资讯研报、模型特征与历史回放，保留独立前端仓库和现有后端契约。
+React + TypeScript 金融市场前端。界面采用 shadcn/ui 的 Base Nova 样式、Base UI 交互组件、Tailwind CSS 4 与 Lucide React 图标。行情和财务趋势使用 Highcharts，利润表桑基图使用 d3-sankey。
 
 ## 启动
 
@@ -32,6 +32,7 @@ npm run dev
 | 宏观 | 指标选择、观察值与来源、CSV 导出 |
 | 经济日历 | 按周与日期浏览有事件的日期 |
 | 资讯研报 | 证券代码筛选、资讯列表、资料详情、来源与社交互动记录 |
+| 财报分析 | 获取 A 股、港股、美股原件，在利润表桑基图上查看产品或分部收入、成本、费用和利润的流向。支持切换报告期、查看趋势、杜邦分析和原文出处 |
 | 市场研究 | 后端模型和回放记录中的特征，区间统计、走势、明细和导出 |
 | 市场回放 | 选择模型与区间、启动回放、REST/WebSocket 同步、状态与当日特征、模型详情 |
 | 工具 | 数据管理、记录溯源、真实 API 访问、显示偏好 |
@@ -43,6 +44,7 @@ npm run dev
 #/data?tab=macro
 #/data?tab=calendar
 #/data?tab=news
+#/data?tab=financials
 ```
 
 原来的演示登录、角色切换、模拟预警、模拟服务遥测、模拟导入和假模型输出已从实际界面移除。旧预警与服务状态 URL 保留安全落地，不显示演示数据。原有离线计算和模拟器夹具已集中到 `tests/fixtures/`，与生产源码隔离。
@@ -58,7 +60,7 @@ npm run build:portable
 npm run build
 ```
 
-`build:portable` 生成根目录 `RegimeLab-preview.html`，通过 `src/styles/index.css` 解析并内联全部 CSS。缺少 npm 依赖时可用 `TS_MODULE` 指定本机已安装的 TypeScript，离线预览使用 `vendor/` 内的已包含运行时。该文件包含应用界面，数据仍需要真实后端，不提供离线样例。
+`build:portable` 用同一 Vite 配置编译应用，将脚本、主题样式和图标内联到根目录 `RegimeLab-preview.html`。安装锁定依赖后即可离线构建。页面中的实时数据和文件获取依赖实际 API。
 
 `npm run build` 生成标准 Vite 产物到 `dist/`。先运行便携构建、再运行标准构建，可同时交付单文件预览和标准生产产物。
 

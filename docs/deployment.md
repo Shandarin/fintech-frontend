@@ -28,10 +28,10 @@ npm run dev
 | 浏览器路径 | 本机目标 | 用途 |
 | --- | --- | --- |
 | /market-api/ | http://127.0.0.1:8082/api/ | 市场数据、新闻、指标、经济日历等 |
-| /api/ | http://127.0.0.1:8080/api/ | 回放等 API |
-| /ws/ | ws://127.0.0.1:8080/ws/ | 回放 WebSocket |
+| /api/ | http://127.0.0.1:8082/api/ | 回放等 API |
+| /ws/ | ws://127.0.0.1:8082/ws/ | 回放 WebSocket |
 
-后端新机器启动见 FinanceTech 的 docs/team-setup.md。市场数据后端需要发布到宿主机 8082，例如在其 .env 中设置 API_PORT=8082 后启动；回放后端需独立准备并使用 8080，不能让两个实例占用同一端口。正式数据页面使用 dataset=main，需要授权导入；仅运行后端默认 demo 不会生成 main 数据。真实回放还需要模型包与流处理服务，具体验收见 [沪深300回放联调](hs300-replay.md)，其中旧机器绝对路径必须替换，不能照搬。
+后端新机器启动见 FinanceTech 的 docs/team-setup.md。行情和回放共用一个 Java API，在后端环境中设置 API_PORT=8082 和 STREAM_ENABLED=true。正式数据页面使用 dataset=main，需要授权导入；仅运行后端默认 demo 不会生成 main 数据。真实回放还需要模型包与流处理服务，具体验收见 [沪深300回放联调](hs300-replay.md)，其中旧机器绝对路径必须替换，不能照搬。
 
 可先检查市场数据服务：
 
@@ -121,7 +121,7 @@ docker compose -f docker-compose.yml -f compose.source.yml up -d --build
 docker compose -f deploy/replay.compose.yml up -d --build
 ```
 
-此配置依赖已存在的 financetech_internal、hs300-replay_internal 网络，以及 financetech-api-1:8080、hs300-replay-api-1:8080 两个后端容器。REPLAY_NETWORK 仅覆盖回放网络名，不能同时修改 Nginx 内的容器地址；命名不同需同步调整 deploy/replay.compose.yml 与 deploy/nginx.replay.conf。此入口绑定 127.0.0.1:3000，仅供本机访问。不能在新机器尚未准备后端网络时直接使用。
+此配置通过 financetech_internal 网络访问 financetech-api-1:8080。可用 REPLAY_NETWORK 指定后端网络。此入口绑定 127.0.0.1:3000，仅供本机访问。不能在新机器尚未准备后端网络时直接使用。
 
 查看日志与停止（使用启动时同一组 Compose 文件）：
 

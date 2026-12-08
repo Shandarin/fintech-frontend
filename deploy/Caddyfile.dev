@@ -1,0 +1,27 @@
+{
+	admin off
+	default_sni 47.117.137.211
+}
+
+https://47.117.137.211 {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+	}
+
+	@backend path /api /api/* /market-api /market-api/* /ws /ws/* /market-ws /market-ws/* /graphql
+	respond @backend 404
+
+	@entry path / /index.html
+	header @entry Cache-Control no-cache
+	root * /var/www/financetech-dev/current
+	file_server
+}

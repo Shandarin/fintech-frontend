@@ -1,0 +1,112 @@
+name: Deploy frontend to Aliyun dev
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aliyun-dev-frontend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build frontend
+        run: |
+          npm ci
+          npm test
+          npm run build:portable
+          npm run build
+          test -s dist/index.html
+      - name: Publish the frontend to Caddy
+        env:
+          DEPLOY_HOST: ${{ vars.ALIYUN_SSH_HOST }}
+          DEPLOY_USER: ${{ vars.ALIYUN_SSH_USER }}
+          DEPLOY_KEY: ${{ secrets.ALIYUN_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.ALIYUN_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_HOST:?Set ALIYUN_SSH_HOST}" "${DEPLOY_USER:?Set ALIYUN_SSH_USER}"
+          : "${DEPLOY_KEY:?Set ALIYUN_SSH_KEY}" "${DEPLOY_KNOWN_HOSTS:?Set ALIYUN_SSH_KNOWN_HOSTS}"
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          tar -czf "$RUNNER_TEMP/frontend.tar.gz" -C dist .
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS
+
+          remote() {
+            ssh -F /dev/null -T -o BatchMode=yes -o ConnectTimeout=15 \
+              -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$ssh_dir/known_hosts" -i "$ssh_dir/key" \
+              -- "$DEPLOY_USER@$DEPLOY_HOST" "$@"
+          }
+
+          caddy_image=caddy:2.11.3
+          caddy_source=docker.io/library/caddy@sha256:3739ea4f0c877259a693d932693cf8f3408e9a9497c004f031b0e830e93e1546
+          config_hash=$(sha256sum < deploy/Caddyfile.dev)
+          caddy_ready=$(remote "set -- '${config_hash%% *}';" '
+            state="$HOME/.financetech-dev-caddy"
+            if [ -f "$state/ready" ] && [ -f "$state/Caddyfile" ] &&
+               [ "$(sha256sum < "$state/Caddyfile" | cut -d " " -f 1)" = "$1" ] &&
+               docker container inspect financetech-dev-caddy >/dev/null 2>&1; then
+              docker start financetech-dev-caddy >/dev/null && printf ready
+            fi
+          ')
+          if [ "$caddy_ready" != ready ]; then
+            if ! remote "docker image inspect $caddy_image >/dev/null"; then
+              mirror="m.daocloud.io/$caddy_source"
+              if remote "timeout 90s docker pull --platform linux/amd64 $mirror &&
+                         docker image tag $mirror $caddy_image"; then
+                printf 'Caddy image pulled from DaoCloud on the server.\n'
+              else
+                printf 'DaoCloud unavailable. Uploading the pinned Caddy image from Actions.\n'
+                docker pull --platform linux/amd64 "$caddy_source"
+                docker image tag "$caddy_source" "$caddy_image"
+                docker image save "$caddy_image" | gzip -1 | remote docker image load
+              fi
+            fi
+            tar -cf - -C deploy Caddyfile.dev bootstrap-caddy.sh | remote "set -- '$caddy_image';" '
+              set -eu
+              stage=$(mktemp -d)
+              cleanup() { rm -rf -- "$stage"; }
+              trap cleanup EXIT
+              tar -xf - -C "$stage"
+              bash "$stage/bootstrap-caddy.sh" "$1"
+            '
+          fi
+
+          remote '
+              set -eu
+              cd /var/www/financetech-dev
+              release=$(mktemp -d releases/frontend.XXXXXX)
+              cleanup() {
+                rm -f -- "$release.next"
+                if [ "$(readlink current)" != "$release" ]; then
+                  rm -rf -- "$release"
+                fi
+              }
+              trap cleanup EXIT
+              tar -xzf - -C "$release" --no-same-owner
+              test -s "$release/index.html"
+              chmod 0755 "$release"
+              ln -s -- "$release" "$release.next"
+              mv -Tf -- "$release.next" current
+              readlink current
+            ' < "$RUNNER_TEMP/frontend.tar.gz"

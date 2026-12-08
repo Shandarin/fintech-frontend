@@ -6,6 +6,7 @@ import {readMarketToken,marketAccessPlugin,authorizeMarketProxy,guardMarketSocke
 const proxy = (token:string) => ({
   '/market-ws/': { target: 'ws://127.0.0.1:8082', ws: true, configure:guardMarketSocket, rewrite: (path: string) => path.replace(/^\/market-ws\//, '/ws/') },
   '/market-api/': { configure: (upstream:any) => authorizeMarketProxy(upstream,token), target: 'http://127.0.0.1:8082', rewrite: (path: string) => path.replace(/^\/market-api\//, '/api/') },
+  '/today-api/': { target: 'http://127.0.0.1:8085', rewrite: (path: string) => path.replace(/^\/today-api\//, '/') },
   '/api/': { target: 'http://127.0.0.1:8080' },
   '/ws/': { target: 'ws://127.0.0.1:8080', ws: true },
 });

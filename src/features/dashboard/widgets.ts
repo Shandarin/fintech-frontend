@@ -5,23 +5,33 @@ export const DASHBOARD_WIDGETS = [
   { id: 'intraday', title: '当天走势', icon: 'activity', span: 'wide' },
   { id: 'benchmarks', title: '指数行情', icon: 'chart', span: 'wide' },
   { id: 'performance', title: '市场表现', icon: 'activity', span: 'wide' },
-  { id: 'regime', title: '沪深300 市场状态', icon: 'layers', span: 'narrow' },
+  { id: 'regime-a-share', title: 'A股 市场状态', icon: 'layers', span: 'narrow' },
+  { id: 'regime-bond', title: '债券 市场状态', icon: 'layers', span: 'narrow' },
+  { id: 'regime-commodity', title: '商品 市场状态', icon: 'layers', span: 'narrow' },
+  { id: 'regime-global', title: '全球权益 市场状态', icon: 'layers', span: 'narrow' },
   { id: 'documents', title: '最新资讯', icon: 'book', span: 'wide' },
   { id: 'shortcuts', title: '快捷入口', icon: 'grid', span: 'narrow' },
   { id: 'tools', title: '研究与工具', icon: 'settings', span: 'full' },
 ] as const;
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'performance', 'regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global', 'documents', 'shortcuts'];
 const known = new Set<string>(DASHBOARD_WIDGETS.map(widget => widget.id));
+const REGIME_EXPAND = ['regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global'] as const;
 
 export function sanitizeDashboardWidgets(value: unknown): DashboardWidgetId[] {
   if (!Array.isArray(value)) return [...DEFAULT_DASHBOARD_WIDGETS];
   const seen = new Set<string>();
-  return value.filter((id): id is DashboardWidgetId => {
-    if (typeof id !== 'string' || !known.has(id) || seen.has(id)) return false;
+  return value.flatMap((id): DashboardWidgetId[] => {
+    if (typeof id !== 'string' || seen.has(id)) return [];
+    if (id === 'regime') {
+      const expanded = REGIME_EXPAND.filter(item => !seen.has(item));
+      expanded.forEach(item => seen.add(item));
+      return expanded;
+    }
+    if (!known.has(id)) return [];
     seen.add(id);
-    return true;
+    return [id as DashboardWidgetId];
   });
 }
 

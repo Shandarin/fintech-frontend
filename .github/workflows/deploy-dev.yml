@@ -59,6 +59,7 @@ jobs:
           }
 
           caddy_image=caddy:2.11.3
+          caddy_source=docker.io/library/caddy@sha256:3739ea4f0c877259a693d932693cf8f3408e9a9497c004f031b0e830e93e1546
           config_hash=$(sha256sum < deploy/Caddyfile.dev)
           caddy_ready=$(remote "set -- '${config_hash%% *}';" '
             state="$HOME/.financetech-dev-caddy"
@@ -70,8 +71,16 @@ jobs:
           ')
           if [ "$caddy_ready" != ready ]; then
             if ! remote "docker image inspect $caddy_image >/dev/null"; then
-              docker pull --platform linux/amd64 "$caddy_image"
-              docker image save "$caddy_image" | gzip -1 | remote docker image load
+              mirror="m.daocloud.io/$caddy_source"
+              if remote "timeout 90s docker pull --platform linux/amd64 $mirror &&
+                         docker image tag $mirror $caddy_image"; then
+                printf 'Caddy image pulled from DaoCloud on the server.\n'
+              else
+                printf 'DaoCloud unavailable. Uploading the pinned Caddy image from Actions.\n'
+                docker pull --platform linux/amd64 "$caddy_source"
+                docker image tag "$caddy_source" "$caddy_image"
+                docker image save "$caddy_image" | gzip -1 | remote docker image load
+              fi
             fi
             tar -cf - -C deploy Caddyfile.dev bootstrap-caddy.sh | remote "set -- '$caddy_image';" '
               set -eu

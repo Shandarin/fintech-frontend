@@ -78,6 +78,19 @@ Linux 若缺少浏览器系统依赖，可按 Playwright 的提示安装依赖�
 
 ## 4. 静态部署
 
+### 阿里云 dev 同机发布
+
+前端的 [dev workflow](../.github/workflows/deploy-dev.yml) 在推送 `dev` 后测试、构建并通过 SSH 上传 `dist/`。每次上传到独立目录，检查首页文件后切换 `/var/www/financetech-dev/current`。Caddy 公开提供页面和静态资源，请求 API 或 WebSocket 路径会返回 HTTP 404。Java API 继续监听服务器的 `127.0.0.1:8080`。需要真实数据时，将默认 Vite 代理使用的本地 `8082` 通过 SSH 转发到服务器的 `8080`，再在本机运行 Vite。
+
+1. 前端与后端使用同名 Variables `ALIYUN_SSH_HOST`、`ALIYUN_SSH_USER` 和 Secrets `ALIYUN_SSH_KEY`、`ALIYUN_SSH_KNOWN_HOSTS`。现有仓库分属两个个人账号，在前端仓库的 **Settings → Secrets and variables → Actions** 填入同一组值。如果将来两个仓库归同一 GitHub 组织管理，可用组织级配置授权给这两个仓库。
+2. 服务器沿用后端使用的 x86_64 Linux 和 Docker。部署账号需要能运行 Docker，首次创建站点目录需要 root 或允许通过 `sudo -n install` 创建该目录。保留云防火墙 TCP 80 和 443，用于 IP 证书验证和 HTTPS。
+3. 首次推送前端 `dev` 时，服务器优先从 [DaoCloud 公共镜像代理](https://github.com/DaoCloud/public-image-mirror) 按官方 digest 拉取 Caddy。代理失败时由 Actions 拉取同一镜像并经 SSH 上传。已有镜像直接复用。首次发布还会安装 [Caddy 配置](../deploy/Caddyfile.dev) 并启动容器，证书存放在独立 Docker 卷。
+4. 首次发布后，直接访问 `https://47.117.137.211`。公网 `https://47.117.137.211/api/v1/health` 应返回 HTTP 404。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
+
+旧发布保存在 `releases/`，可按需删除已确认无需回滚的版本。
+
+### 单独托管静态文件
+
 ```bash
 npm ci
 npm run build

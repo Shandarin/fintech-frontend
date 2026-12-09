@@ -43,6 +43,7 @@ test('dashboard preferences: ignore retired demo cards and preserve a deliberate
 test('dashboard preferences: selected IDs and order survive reload, malformed IDs ignored', () => {
   localStore();
   const starting = storage.readState();
+  assert.deepEqual(starting.widgets, dashboard.DASHBOARD_WIDGETS.map(widget => widget.id));
   starting.widgets = ['tools','documents','benchmarks'];
   storage.writeState(starting);
   assert.deepEqual(storage.readState().widgets,['tools','documents','benchmarks']);

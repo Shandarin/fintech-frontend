@@ -113,12 +113,17 @@ jobs:
           curl --noproxy '*' --fail --silent --show-error --max-time 15 \
             "https://$DEPLOY_HOST/market-api/v1/assets?limit=1" |
             jq -e '.items | type == "array"' >/dev/null
-          for path in /api/v1/health /market-api/v1/monitoring/rules; do
-            status=$(curl --noproxy '*' --silent --show-error --max-time 10 \
-              --output /dev/null --write-out '%{http_code}' "https://$DEPLOY_HOST$path")
-            test "$status" = 404
-          done
-          status=$(curl --noproxy '*' --silent --show-error --max-time 10 --request POST \
-            --output /dev/null --write-out '%{http_code}' "https://$DEPLOY_HOST/market-api/v1/assets")
-          test "$status" = 404
-          printf 'Verified frontend at https://%s/ and the public read-only API.\n' "$DEPLOY_HOST"
+          curl --noproxy '*' --fail --silent --show-error --max-time 15 \
+            "https://$DEPLOY_HOST/api/v1/health" |
+            jq -e '.status == "UP"' >/dev/null
+          status=$(curl --noproxy '*' --silent --show-error --max-time 15 \
+            --header "Origin: https://$DEPLOY_HOST" --header 'Content-Type: application/json' \
+            --data '{"kind":"INTERVAL","hours":24}' \
+            --output "$RUNNER_TEMP/monitoring-preview.json" --write-out '%{http_code}' \
+            "https://$DEPLOY_HOST/market-api/v1/monitoring/schedule/preview")
+          jq -e --arg status "$status" '
+            ($status == "200" and (.times | length == 3))
+            or ($status == "401" and .code == "UNAUTHORIZED")
+            or ($status == "503" and .code == "DISABLED")
+          ' "$RUNNER_TEMP/monitoring-preview.json" >/dev/null
+          printf 'Verified frontend at https://%s/ with API reads and POST forwarding.\n' "$DEPLOY_HOST"

@@ -80,12 +80,12 @@ Linux 若缺少浏览器系统依赖，可按 Playwright 的提示安装依赖�
 
 ### 阿里云 dev 同机发布
 
-前端的 [dev workflow](../.github/workflows/deploy-dev.yml) 在推送 `dev` 后测试、构建并通过 SSH 上传 `dist/`。每次上传到独立目录，检查首页文件后切换 `/var/www/financetech-dev/current`。Caddy 公开提供网页、静态资源，以及市场、资讯、指标、财报和历史回放页面所需的只读接口。Caddy 通过后端 Docker 网络访问 Java，服务器的 8080 端口继续绑定到回环地址。写入、监控管理、WebSocket 和其他未开放的接口仍可按上文使用 SSH 隧道联调。
+前端的 [dev workflow](../.github/workflows/deploy-dev.yml) 在推送 `dev` 后测试、构建并通过 SSH 上传 `dist/`。每次上传到独立目录，检查首页文件后切换 `/var/www/financetech-dev/current`。Caddy 公开提供网页和 Java API，支持监控管理和回放操作，并转发 WebSocket、OpenAPI 文档和 Actuator。Java 的 8080 端口继续绑定回环地址。适用接口和 WebSocket 保留后端原有的令牌和来源校验。部署后端时，将前端的 HTTPS 地址加入后端 .env 的 FRONTEND_ORIGINS，保留原有地址并用逗号分隔。
 
 1. 前端与后端使用同名 Variables `ALIYUN_SSH_HOST`、`ALIYUN_SSH_USER` 和 Secrets `ALIYUN_SSH_KEY`、`ALIYUN_SSH_KNOWN_HOSTS`。现有仓库分属两个个人账号，在前端仓库的 **Settings → Secrets and variables → Actions** 填入同一组值。如果将来两个仓库归同一 GitHub 组织管理，可用组织级配置授权给这两个仓库。
 2. 服务器沿用后端使用的 x86_64 Linux 和 Docker。部署账号需要能运行 Docker，首次创建站点目录需要 root 或允许通过 `sudo -n install` 创建该目录。保留云防火墙 TCP 80 和 443，用于 IP 证书验证和 HTTPS。
 3. 首次发布时，服务器从 Docker Hub 按固定 digest 拉取 Caddy。工作流使用 `ALIYUN_SSH_HOST` 生成 [Caddy 配置](../deploy/Caddyfile.dev)。已有镜像直接复用，证书保存在独立 Docker 卷。
-4. 发布成功后，通过 HTTPS 访问 `ALIYUN_SSH_HOST` 配置的地址。工作流验证首页与本次构建一致、市场资产接口返回 JSON，并检查内网运维路径和写入请求仍返回 HTTP 404。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
+4. 发布成功后，通过 HTTPS 访问 `ALIYUN_SSH_HOST` 配置的地址。工作流验证首页与本次构建一致，并检查市场资产、健康状态及监控计划预览接口。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
 
 旧发布保存在 `releases/`，可按需删除已确认无需回滚的版本。
 

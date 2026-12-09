@@ -107,7 +107,12 @@ export default function Overview(): React.ReactElement {
     if (wantDocuments) requestJson('/market-api/v1', 'documents?' + new URLSearchParams({ dataset: 'main', limit: '6', cursor: '' }), { signal: controller.signal }).then(response => {
       const body = response.body as { items?: Document[] };
       if (response.status !== 200 || !Array.isArray(body?.items)) throw new Error('资讯读取失败');
-      if (!controller.signal.aborted) setDocuments(body.items.filter(row => row.record_id && row.title));
+      if (!controller.signal.aborted) {
+        const date = (row: Document) => row.date_known ? row.business_date || '' : '';
+        setDocuments(body.items
+          .filter(row => row.record_id && row.title)
+          .sort((a, b) => date(b).localeCompare(date(a))));
+      }
     }).catch(() => fail('资讯研报')).finally(complete);
     return () => controller.abort();
   }, [revision, wantQuotes, wantHistory, wantDocuments, quoteNames]);

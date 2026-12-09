@@ -84,8 +84,8 @@ Linux 若缺少浏览器系统依赖，可按 Playwright 的提示安装依赖�
 
 1. 前端与后端使用同名 Variables `ALIYUN_SSH_HOST`、`ALIYUN_SSH_USER` 和 Secrets `ALIYUN_SSH_KEY`、`ALIYUN_SSH_KNOWN_HOSTS`。现有仓库分属两个个人账号，在前端仓库的 **Settings → Secrets and variables → Actions** 填入同一组值。如果将来两个仓库归同一 GitHub 组织管理，可用组织级配置授权给这两个仓库。
 2. 服务器沿用后端使用的 x86_64 Linux 和 Docker。部署账号需要能运行 Docker，首次创建站点目录需要 root 或允许通过 `sudo -n install` 创建该目录。保留云防火墙 TCP 80 和 443，用于 IP 证书验证和 HTTPS。
-3. 首次推送前端 `dev` 时，服务器优先从 [DaoCloud 公共镜像代理](https://github.com/DaoCloud/public-image-mirror) 按官方 digest 拉取 Caddy。代理失败时由 Actions 拉取同一镜像并经 SSH 上传。已有镜像直接复用。首次发布还会安装 [Caddy 配置](../deploy/Caddyfile.dev) 并启动容器，证书存放在独立 Docker 卷。
-4. 首次发布后，直接访问 `https://47.117.137.211`。公网 `https://47.117.137.211/api/v1/health` 应返回 HTTP 404。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
+3. 首次发布时，服务器从 Docker Hub 按固定 digest 拉取 Caddy。工作流使用 `ALIYUN_SSH_HOST` 生成 [Caddy 配置](../deploy/Caddyfile.dev)。已有镜像直接复用，证书保存在独立 Docker 卷。
+4. 发布成功后，通过 HTTPS 访问 `ALIYUN_SSH_HOST` 配置的地址。工作流验证首页内容与本次构建一致，并检查公网 `/api/v1/health` 返回 HTTP 404。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
 
 旧发布保存在 `releases/`，可按需删除已确认无需回滚的版本。
 

@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 
 image=$1
+host=$2
 name=financetech-dev-caddy
 state="$HOME/.$name"
 site=/var/www/financetech-dev
@@ -34,7 +35,7 @@ fi
 
 for attempt in {1..15}; do
   if curl --noproxy '*' --silent --max-time 2 --output /dev/null --write-out '%{http_code}' \
-      --header 'Host: 47.117.137.211' http://127.0.0.1/ | grep -qx 308; then
+      --header "Host: $host" http://127.0.0.1/ | grep -qx 308; then
     test "$(docker container inspect --format '{{.State.Running}}' "$name")" = true
     touch "$state/ready"
     printf 'Caddy is serving the static frontend.\n'

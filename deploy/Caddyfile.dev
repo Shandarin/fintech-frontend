@@ -1,9 +1,9 @@
 {
 	admin off
-	default_sni 47.117.137.211
+	default_sni __SITE_HOST__
 }
 
-https://47.117.137.211 {
+https://__SITE_HOST__ {
 	tls {
 		issuer acme {
 			dir https://acme-v02.api.letsencrypt.org/directory

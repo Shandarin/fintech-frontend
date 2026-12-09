@@ -18,10 +18,31 @@ https://__SITE_HOST__ {
 	}
 
 	@backend path /api /api/* /market-api /market-api/* /ws /ws/* /market-ws /market-ws/* /graphql
-	respond @backend 404
-
+	@public_market {
+		method GET HEAD
+		path_regexp market ^/market-api/v1/(assets|market(/(daily-return|latest|news|realtime/(instruments|providers|search|intraday|quotes)))?|economic-calendar|indicators(/[A-Za-z0-9_-]+/observations)?|indicator-sources|documents(/[A-Za-z0-9_-]+)?|news/(securities|by-security)|social/[A-Za-z0-9_:-]+/snapshots|filings(/[A-Za-z0-9_-]+/(analysis|original))?)$
+	}
+	@public_replay {
+		method GET HEAD
+		path /api/v1/models /api/v1/regimes /api/v1/regimes/latest /api/v1/features /api/v1/features/definitions /api/v1/stream/sessions /api/v1/stream/status
+	}
 	@entry path / /index.html
 	header @entry Cache-Control no-cache
 	root * /var/www/financetech-dev/current
-	file_server
+
+	route {
+		handle @public_market {
+			rewrite * /api/v1/{re.market.1}
+			reverse_proxy api:8080
+		}
+		handle @public_replay {
+			reverse_proxy api:8080
+		}
+		handle @backend {
+			respond 404
+		}
+		handle {
+			file_server
+		}
+	}
 }

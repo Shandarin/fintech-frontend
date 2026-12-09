@@ -5,6 +5,8 @@ umask 077
 image=$1
 host=$2
 name=financetech-dev-caddy
+backend_network=financetech-dev_internal
+docker network inspect "$backend_network" >/dev/null
 state="$HOME/.$name"
 site=/var/www/financetech-dev
 install -d -m 0700 "$state"
@@ -24,13 +26,16 @@ install -m 0600 "$caddyfile" "$state/Caddyfile"
 
 if ! docker container inspect "$name" >/dev/null 2>&1; then
   docker run -d --pull never --name "$name" --restart unless-stopped \
-    --publish 80:80 --publish 443:443 \
+    --network "$backend_network" --publish 80:80 --publish 443:443 \
     --mount "type=bind,source=$state/Caddyfile,target=/etc/caddy/Caddyfile,readonly" \
     --mount "type=bind,source=$site,target=$site,readonly" \
     --volume "$name-data:/data" --volume "$name-config:/config" \
     "$image" >/dev/null
 else
   docker restart "$name" >/dev/null
+  if [ "$(docker container inspect --format "{{json (index .NetworkSettings.Networks \"$backend_network\")}}" "$name")" = null ]; then
+    docker network connect "$backend_network" "$name"
+  fi
 fi
 
 for attempt in {1..15}; do

@@ -65,7 +65,7 @@ jobs:
             state="$HOME/.financetech-dev-caddy"
             if [ -f "$state/ready" ] && [ -f "$state/Caddyfile" ] &&
                [ "$(sha256sum < "$state/Caddyfile" | cut -d " " -f 1)" = "$1" ] &&
-               docker container inspect financetech-dev-caddy >/dev/null 2>&1; then
+               [ "$(docker container inspect --format "{{if index .NetworkSettings.Networks \"financetech-dev_internal\"}}connected{{end}}" financetech-dev-caddy 2>/dev/null)" = connected ]; then
               docker start financetech-dev-caddy >/dev/null && printf ready
             fi
           ')
@@ -110,7 +110,15 @@ jobs:
             exit 1
           fi
           cmp dist/index.html "$RUNNER_TEMP/published-index.html"
-          api_status=$(curl --noproxy '*' --silent --show-error --max-time 10 \
-            --output /dev/null --write-out '%{http_code}' "https://$DEPLOY_HOST/api/v1/health")
-          test "$api_status" = 404
-          printf 'Verified frontend at https://%s/ with API paths returning 404.\n' "$DEPLOY_HOST"
+          curl --noproxy '*' --fail --silent --show-error --max-time 15 \
+            "https://$DEPLOY_HOST/market-api/v1/assets?limit=1" |
+            jq -e '.items | type == "array"' >/dev/null
+          for path in /api/v1/health /market-api/v1/monitoring/rules; do
+            status=$(curl --noproxy '*' --silent --show-error --max-time 10 \
+              --output /dev/null --write-out '%{http_code}' "https://$DEPLOY_HOST$path")
+            test "$status" = 404
+          done
+          status=$(curl --noproxy '*' --silent --show-error --max-time 10 --request POST \
+            --output /dev/null --write-out '%{http_code}' "https://$DEPLOY_HOST/market-api/v1/assets")
+          test "$status" = 404
+          printf 'Verified frontend at https://%s/ and the public read-only API.\n' "$DEPLOY_HOST"

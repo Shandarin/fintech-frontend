@@ -93,7 +93,11 @@ export default function Overview(): React.ReactElement {
       const [models, sessions] = await Promise.all([
         pages<{ model_id: string; asset_id: string }>('api/v1/models', controller.signal),
         pages<{ model_id: string; session_id: string; status: string }>('api/v1/stream/sessions', controller.signal),
-      ]);
+      ]).catch(async error => {
+        const status = await requestJson('/api/v1', 'stream/status', { signal: controller.signal });
+        if (status.status === 200 && (status.body as { ready?: boolean } | null)?.ready === false) return [[], []] as const;
+        throw error;
+      });
       const session = sessions.find(row => row.status === 'COMPLETED' && models.some(model => model.asset_id === '沪深300' && model.model_id === row.model_id));
       return session ? pages<Prediction>('api/v1/regimes', controller.signal, { session_id: session.session_id }) : [];
     }

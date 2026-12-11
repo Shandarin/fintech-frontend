@@ -113,9 +113,11 @@ export default function Overview(): React.ReactElement {
         throw error;
       });
       const results = await Promise.all(REGIME_GROUPS.map(async group => {
-        // One card per asset group; a group without a completed replay session stays absent.
-        const session = sessions.find(row => row.status === 'COMPLETED'
-          && models.some(model => model.asset_id === group.assetId && model.model_id === row.model_id));
+        // One card per asset group; pick the completed session covering the latest data.
+        const matches = sessions.filter(row => row.status === 'COMPLETED'
+          && models.some(model => model.asset_id === group.assetId && model.model_id === row.model_id))
+          .sort((a, b) => b.end_date.localeCompare(a.end_date));
+        const session = matches[0];
         if (!session) return [group.assetId, []] as const;
         const rows = await pages<Prediction>('api/v1/regimes', controller.signal, { session_id: session.session_id }).catch(() => [] as Prediction[]);
         return [group.assetId, rows.filter(row => row?.business_date && row.state_name && Number.isInteger(row.state_id) && row.state_id >= 0)

@@ -18,3 +18,17 @@ test('market API preserves decimal values, sends filters and rejects HTTP/schema
     await assert.rejects(fetchMarket('https://example.test',new URLSearchParams()),/offline/);
   } finally { global.fetch = original; }
 });
+
+test('price comparison anchors on shared dates and preserves missing quotes', () => {
+  const { comparePrices } = require('../.test-build/src/features/market/comparison.js');
+  const series = (id, values) => ({ id, rows: values.map(([business_date, value]) => ({ business_date, value })) });
+  const a = series('A', [['2026-02-28','100'],['2026-03-02','102'],['2026-03-31','110'],['2026-04-01','112']]);
+  const b = series('B', [['2026-02-28','200'],['2026-03-31','190']]);
+  const result = comparePrices([a, b], 1);
+  assert.deepEqual([result.start, result.end], ['2026-02-28','2026-03-31']);
+  assert.deepEqual(result.series.map(s => Math.round(s.change)), [10,-5]);
+  assert.equal(result.series[1].data[1][1], null);
+  assert.equal(comparePrices([a, series('B',[['2026-03-31','190']])], 0), undefined);
+  b.rows[0].value = '0';
+  assert.equal(comparePrices([a,b], 0), undefined);
+});

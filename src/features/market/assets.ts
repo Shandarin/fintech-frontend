@@ -1,3 +1,4 @@
+import type { User } from '../../types';
 export type AssetRow = { asset_id: string; metadata: string };
 export type MarketAsset = { id: string; group: string; metric: string };
 
@@ -11,4 +12,11 @@ export function assetFromApi(item: AssetRow): MarketAsset | null {
 }
 export function normaliseAssets(rows: AssetRow[]): MarketAsset[] {
   return rows.flatMap(row => assetFromApi(row) || []);
+}
+
+const classes: Record<string, string> = { 中国权益: 'equity', 全球权益: 'equity', 全球债券: 'bond', 外汇: 'fx', 大宗商品: 'commodity' };
+export function visibleAssets(catalog: MarketAsset[], user: User | null) {
+  return catalog.filter(item => !user ||
+    user.allowedClasses.some(kind => kind === classes[item.group]) ||
+    (item.group === '另类' && user.role !== 'viewer'));
 }

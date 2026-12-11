@@ -26,6 +26,9 @@ with sync_playwright() as pw:
     page.get_by_role("tab", name="历史回放").click()
     if args.model_id:
         page.get_by_label("研究标的", exact=True).select_option(args.model_id)
+    dates = sorted(set(snapshot.business_date.astype(str).str[:10]))
+    page.get_by_label("开始日期", exact=True).fill(dates[-30])
+    page.get_by_label("结束日期", exact=True).fill(dates[-1])
     start = page.get_by_role("button", name="启动回放")
     expect(start).to_be_enabled(timeout=30000)
     with page.expect_response(lambda response: response.request.method == "POST"

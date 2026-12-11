@@ -12,7 +12,7 @@ export const DASHBOARD_WIDGETS = [
 ] as const;
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'documents', 'performance', 'regime', 'shortcuts'];
 const known = new Set<string>(DASHBOARD_WIDGETS.map(widget => widget.id));
 
 export function sanitizeDashboardWidgets(value: unknown): DashboardWidgetId[] {
@@ -49,7 +49,6 @@ export function shiftDashboardWidget(current: readonly string[], widget: string,
   [reordered[index], reordered[index + delta]] = [reordered[index + delta], reordered[index]];
   return reordered;
 }
-
 
 export const DEFAULT_BENCHMARKS = ['沪深300', '标普500', 'COMEX黄金期货', '美元指数DXY'];
 export const benchmarkSpan = (count: number): 'narrow' | 'wide' | 'full' => count <= 2 ? 'narrow' : count <= 5 ? 'wide' : 'full';

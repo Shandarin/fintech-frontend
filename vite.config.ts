@@ -3,20 +3,28 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 import {readMarketToken,marketAccessPlugin,authorizeMarketProxy,guardMarketSocket} from './scripts/market-proxy.mjs';
-const proxy = (token:string) => ({
-  '/market-ws/': { target: 'ws://127.0.0.1:8082', ws: true, configure:guardMarketSocket, rewrite: (path: string) => path.replace(/^\/market-ws\//, '/ws/') },
-  '/market-api/': { configure: (upstream:any) => authorizeMarketProxy(upstream,token), target: 'http://127.0.0.1:8082', rewrite: (path: string) => path.replace(/^\/market-api\//, '/api/') },
-  '/api/': { target: 'http://127.0.0.1:8082' },
-  '/ws/': { target: 'ws://127.0.0.1:8082', ws: true },
-});
+const proxy = (token: string, target: string) => {
+  const websocketTarget = target.replace(/^http/, 'ws');
+  return {
+    '/market-ws/': { target: websocketTarget, ws: true, configure:guardMarketSocket, rewrite: (path: string) => path.replace(/^\/market-ws\//, '/ws/') },
+    '/market-api/': { configure: (upstream:any) => authorizeMarketProxy(upstream,token), target, rewrite: (path: string) => path.replace(/^\/market-api\//, '/api/') },
+    '/api/': { target },
+    '/ws/': { target: websocketTarget, ws: true },
+  };
+};
 const logger=createLogger();
 for(const method of ['info','warn','warnOnce','error'] as const){
   const original=logger[method].bind(logger);
   logger[method]=(message,options)=>original(message.replace(/([?&]ticket=)[^&\s]+/g,'$1[REDACTED]'),options);
 }
 export default defineConfig(({mode})=>{
-  const token=readMarketToken({...loadEnv(mode,process.cwd(),'MARKET_'),...process.env});
-  const routes=proxy(token);
+  const env = { ...loadEnv(mode, process.cwd(), ['MARKET_', 'FINTECH_BACKEND_']), ...process.env };
+  const backend = new URL(env.FINTECH_BACKEND_URL || 'http://127.0.0.1:8082');
+  if (!['http:', 'https:'].includes(backend.protocol) || backend.href !== backend.origin + '/') {
+    throw new Error('FINTECH_BACKEND_URL must be an HTTP(S) origin without a path or credentials.');
+  }
+  const token = readMarketToken(env);
+  const routes = proxy(token, backend.origin);
   return {
     customLogger: logger,
     plugins: [react(), tailwindcss(), marketAccessPlugin(token)],

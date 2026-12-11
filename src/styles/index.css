@@ -6,11 +6,11 @@
 @import './pages/research.css' layer(layouts);
 @import './pages/tools.css' layer(layouts);
 @import './density.css' layer(layouts);
-@import './refinements.css' layer(layouts);
-@import './dashboard.css' layer(layouts);
-@import './pages/realtime.css' layer(layouts);
-@import './pages/monitoring.css' layer(layouts);
+@import './pages/realtime.css';
+@import './pages/monitoring.css';
 @import './pages/financials.css';
+@import './refinements.css';
+@import './dashboard.css';
 @import './shell.css';
 @source "../";
 
@@ -30,14 +30,14 @@
   --color-accent: var(--accent-soft);
   --color-accent-foreground: var(--accent-dark);
   --color-border: var(--border);
-  --color-input: #cad2da;
+  --color-input: #c6cfd9;
   --color-ring: var(--brand);
   --color-destructive: #af3036;
   --color-destructive-foreground: white;
-  --radius-sm: calc(var(--radius) - 0.25rem);
-  --radius-md: calc(var(--radius) - 0.125rem);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 0.25rem);
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
   --font-sans: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 

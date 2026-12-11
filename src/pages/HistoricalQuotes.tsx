@@ -10,12 +10,11 @@ import MarketChart, { type Quote } from '../components/MarketChart';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { useApp } from '../state/AppContext';
-import { normaliseAssets, type AssetRow, type MarketAsset } from '../features/market/assets';
+import { visibleAssets, normaliseAssets, type AssetRow, type MarketAsset } from '../features/market/assets';
 
 type Session = { session_id: string; start_date: string; end_date: string; result_count: number; model_id: string };
 type StateRow = { business_date: string; state_name: string; state_id: number };
 
-const classes: Record<string, string> = { 中国权益: 'equity', 全球权益: 'equity', 全球债券: 'bond', 外汇: 'fx', 大宗商品: 'commodity' };
 const assetFromLocation = () => new URLSearchParams(location.hash.split('?')[1] || '').get('asset') || '';
 const hasValue = hasQuoteValue;
 
@@ -37,9 +36,7 @@ export default function HistoricalQuotes(): React.ReactElement {
   const [states, setStates] = useState<StateRow[]>([]);
   const [overlayError, setOverlayError] = useState('');
   const [overlayReload, setOverlayReload] = useState(0);
-  const assets = useMemo(() => catalog.filter(item => !app.user ||
-    app.user.allowedClasses.some(kind => kind === classes[item.group]) ||
-    (item.group === '另类' && app.user.role !== 'viewer')), [catalog, app.user]);
+  const assets = useMemo(() => visibleAssets(catalog, app.user), [catalog, app.user]);
   const current = asset ? assets.find(item => item.id === asset) : assets.find(item => item.id === '沪深300') || assets[0];
   const id = current?.id;
   const metric = current?.metric;

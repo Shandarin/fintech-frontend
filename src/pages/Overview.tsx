@@ -16,7 +16,7 @@ import { useApp } from '../state/AppContext';
 import { useRealtimeMarket } from '../state/useRealtimeMarket';
 import { RealtimeWatchlist, IntradayWidget, AddWatchlist } from '../components/RealtimeWidgets';
 import { DashboardWidget } from '../features/dashboard/DashboardWidget';
-import { addDashboardWidget, dashboardColumns, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, moveDashboardWidget, removeDashboardWidget, sanitizeDashboardWidgets, type DashboardWidgetId } from '../features/dashboard/widgets';
+import { addDashboardWidget, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, moveDashboardWidget, removeDashboardWidget, sanitizeDashboardWidgets, type DashboardWidgetId } from '../features/dashboard/widgets';
 
 import { DEFAULT_BENCHMARKS, benchmarkSpan, closeReturn } from '../features/dashboard/widgets';
 import { normaliseAssets, type AssetRow } from '../features/market/assets';
@@ -24,6 +24,13 @@ type Price = { business_date: string; value: string; daily_return: number | null
 type Prediction = { business_date: string; asset_id: string; state_id: number; state_name: string; probabilities: number[] };
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
 const validPrice = (row: Price) => row && typeof row.business_date === 'string' && hasQuoteValue(row);
+
+type TerminalSlot = 'left' | 'center' | 'right';
+function terminalSlotOf(id: DashboardWidgetId): TerminalSlot {
+  if (id === 'benchmarks') return 'left';
+  if (id === 'documents' || id === 'performance' || id === 'realtime-watchlist' || id === 'intraday') return 'center';
+  return 'right';
+}
 
 export default function Overview(): React.ReactElement {
   const { state, update, notify } = useApp();
@@ -131,9 +138,24 @@ export default function Overview(): React.ReactElement {
   };
   const visible = widgets.filter(id => cardVisible[id]);
   const spanOf = (id: DashboardWidgetId) => id === 'benchmarks' ? benchmarkSpan(available.length) : DASHBOARD_WIDGETS.find(w => w.id === id)!.span;
-  const sections = dashboardColumns(visible, spanOf);
+
+  const terminalBands = useMemo(() => {
+    const bands: { full?: DashboardWidgetId; left: DashboardWidgetId[]; center: DashboardWidgetId[]; right: DashboardWidgetId[] }[] = [];
+    for (const id of visible) {
+      if (spanOf(id) === 'full') {
+        bands.push({ full: id, left: [], center: [], right: [] });
+        continue;
+      }
+      if (!bands.length || bands.at(-1)!.full) {
+        bands.push({ left: [], center: [], right: [] });
+      }
+      bands.at(-1)![terminalSlotOf(id)].push(id);
+    }
+    return bands;
+  }, [visible, available.length]);
+
   const frameProps = (id: DashboardWidgetId) => {
-    const peers = spanOf(id) === 'full' ? visible : visible.filter(other => spanOf(other) === spanOf(id));
+    const peers = visible;
     return { id, editing, position: peers.indexOf(id), count: peers.length, onRemove: removeWidget,
       onMove: (source: DashboardWidgetId, direction: -1 | 1) => { const target = peers[peers.indexOf(source) + direction]; if(target) dropWidget(source, target); }, onDropWidget: dropWidget };
   };
@@ -153,13 +175,12 @@ export default function Overview(): React.ReactElement {
                   <strong className="benchmark-point">{numberZh(last.value)}</strong>
                   <b className="benchmark-change" title="相对上一交易日收盘价">{hasChange ? signedPercent(change!) : '—'}</b>
                 </div>
-                {rows.length > 1 && <div className="benchmark-mini" aria-label={name+'区间走势'}><Sparkline values={rows.map(row => Number(row.value))} positive={hasChange ? change! >= 0 : Number(last.value) >= Number(rows[0].value)} height={34}/></div>}
-
+                {rows.length > 1 && <div className="benchmark-mini" aria-label={name+'区间走势'}><Sparkline values={rows.map(row => Number(row.value))} positive={hasChange ? change! >= 0 : Number(last.value) >= Number(rows[0].value)} height={20}/></div>}
               </a>;
             })}</div>
           </DashboardWidget>;
           case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}</div>}>
-            <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><TimeChart labels={chart.days} series={chart.series} height={232}/></div>
+            <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><TimeChart labels={chart.days} series={chart.series} height={242} zero/></div>
           </DashboardWidget>;
           case 'regime': return latest && <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">最近一次已完成回放的模型输出，{latest.business_date}。</Info>}>
             <div className="card-inner dashboard-state"><time dateTime={latest.business_date}>{latest.business_date}</time><h2 className="current-state">{latest.state_name}</h2>{hasProbability && <div className="state-confidence"><span>状态归属概率</span><strong>{(probability * 100).toFixed(1)}<small>%</small></strong><div className="probability-track"><i style={{ width: `${Math.max(0, Math.min(100, probability * 100))}%` }}/></div></div>}<div className="state-timeline" aria-label="历史状态变化">{history.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} style={{ background: CHART_COLORS[row.state_id % CHART_COLORS.length] }}/>)}</div><a className="text-link" href="#/regimes">查看回放<Icon name="arrow" size={16}/></a></div>
@@ -167,8 +188,8 @@ export default function Overview(): React.ReactElement {
           case 'documents': return <DashboardWidget key={id} {...frameProps(id)} action={<a className="dashboard-inline-link" href="#/data?tab=news">全部资讯<Icon name="arrow" size={14}/></a>}>
             <div className="dashboard-news">{documents.map(doc => <button type="button" key={doc.record_id} className="dashboard-news-row" onClick={() => setSelectedDocument(doc.record_id)}><span className="dashboard-news-title">{doc.title}</span><span className="dashboard-news-meta">{OVERVIEW_DOCUMENT_TYPE_LABELS[doc.metric] || doc.metric}{!!doc.date_known && <time dateTime={doc.business_date}>{doc.business_date}</time>}</span></button>)}</div>
           </DashboardWidget>;
-          case 'shortcuts': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-quick-links" aria-label="市场快捷入口">{MARKET_SHORTCUTS.map(link => <a key={link.title} href={link.href}><span className={`shortcut-icon shortcut-${link.color}`}><Icon name={link.icon} size={17}/></span><span>{link.title}</span><Icon name="chevron" size={14}/></a>)}</nav></DashboardWidget>;
-          case 'tools': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-tools" aria-label="研究和数据工具"><a href="#/features"><Icon name="activity" size={17}/>市场研究</a><a href="#/regimes"><Icon name="play" size={17}/>历史回放</a><a href="#/quality"><Icon name="database" size={17}/>数据管理</a><a href="#/lineage"><Icon name="branch" size={17}/>数据溯源</a><a href="#/api"><Icon name="code" size={17}/>API 访问</a></nav></DashboardWidget>;
+          case 'shortcuts': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-quick-links" aria-label="市场快捷入口">{MARKET_SHORTCUTS.map(link => <a key={link.title} href={link.href}><span className={`shortcut-icon shortcut-${link.color}`}><Icon name={link.icon} size={15}/></span><span>{link.title}</span><Icon name="chevron" size={13}/></a>)}</nav></DashboardWidget>;
+          case 'tools': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-tools" aria-label="研究和数据工具"><a href="#/features"><Icon name="activity" size={15}/>市场研究</a><a href="#/regimes"><Icon name="play" size={15}/>历史回放</a><a href="#/quality"><Icon name="database" size={15}/>数据管理</a><a href="#/lineage"><Icon name="branch" size={15}/>数据溯源</a><a href="#/api"><Icon name="code" size={15}/>API 访问</a></nav></DashboardWidget>;
           default: return null;
         }
   };
@@ -190,10 +211,17 @@ export default function Overview(): React.ReactElement {
     {pending > 0 && <div className="load-track dashboard-load-track" role="status" aria-label="正在获取看板数据"><span/></div>}
     {errors.length > 0 && <div className="load-error" role="status"><Icon name="info" size={16}/><span>{hasData ? '部分数据暂时无法加载' : '数据暂时无法加载'}</span><Info label="查看未加载的数据">{Array.from(new Set(errors)).join('、')}</Info><Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)} busy={pending > 0}>重试</Button></div>}
     <div className="dashboard-grid" aria-label="我的市场看板">
-      {sections.map((section,index) => section.full ? renderWidget(section.full) : <div className="dashboard-column-group" key={index}>
-        <div className="dashboard-column dashboard-primary" aria-label="宽卡片">{section.wide.map(renderWidget)}</div>
-        <div className="dashboard-column dashboard-secondary" aria-label="窄卡片">{section.narrow.map(renderWidget)}</div>
-      </div>)}
+      {terminalBands.map((band, index) => {
+        if (band.full) return renderWidget(band.full);
+        const columns = (['left', 'center', 'right'] as const)
+          .map(slot => ({ slot, items: band[slot] }))
+          .filter(col => col.items.length > 0);
+        return <div className="dashboard-column-group" data-columns={columns.length} key={index}>
+          {columns.map(col => <div className={`dashboard-column dashboard-slot-${col.slot}`} key={col.slot}>
+            {col.items.map(renderWidget)}
+          </div>)}
+        </div>;
+      })}
     </div>
     {pending === 0 && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={() => setEditing(true)}>管理卡片<Icon name="arrow" size={14}/></button></div>}
     {benchmarkEditor && <Modal title="编辑指数行情" onClose={() => setBenchmarkEditor(false)} footer={<Button variant="primary" onClick={() => setBenchmarkEditor(false)}>完成</Button>}>

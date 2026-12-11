@@ -26,37 +26,38 @@ export default function MarketChart({ rows, states, label, asset }: { asset?: st
   useEffect(() => {
     if (!host.current || !hasPrices) return;
     const style = getComputedStyle(host.current);
-    const positive = style.getPropertyValue('--positive').trim() || '#13805c';
-    const negative = style.getPropertyValue('--negative').trim() || '#bd4545';
+    const positive = style.getPropertyValue('--positive').trim() || '#15804a';
+    const negative = style.getPropertyValue('--negative').trim() || '#cb3837';
     const prices = quotes.map((row): [number, number | null] => [timestamp(row.business_date), row.value === null ? null : Number(row.value)]);
     const returns = quotes.filter(row => typeof row.daily_return === 'number').map(row => [timestamp(row.business_date), Number(row.daily_return) * 100]);
     const chart = Highcharts.stockChart(host.current, {
-      chart: { height: 455, animation: false, backgroundColor: 'transparent', spacing: [10, 6, 10, 6], style: { fontFamily: 'Arial, "PingFang SC", "Microsoft YaHei", sans-serif' } },
+      chart: { height: 416, animation: false, backgroundColor: 'transparent', spacing: [8, 8, 8, 6], style: { fontFamily: 'Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif' } },
       credits: { enabled: false },
       accessibility: { enabled: false },
       lang: { locale: 'zh-CN', rangeSelectorZoom: '', rangeSelectorFrom: '起始', rangeSelectorTo: '结束' },
       time: { timezone: 'UTC' },
       rangeSelector: {
         selected: 2, inputDateFormat: '%Y-%m-%d', inputEditDateFormat: '%Y-%m-%d',
-        buttonSpacing: 6, buttonTheme: { fill: '#f5f7f8', stroke: 'transparent', r: 6, style: { color: '#62717b', fontWeight: '500' }, states: { hover: { fill: '#f5f7f8', style: { color: ACCENT_COLOR } }, select: { fill: '#f5f7f8', style: { color: ACCENT_COLOR, fontWeight: '600' } } } },
-        labelStyle: { color: '#62717b' }, inputStyle: { color: '#394650' },
+        buttonSpacing: 4, buttonTheme: { fill: '#eef1f5', stroke: '#d5dce5', 'stroke-width': 1, r: 3, style: { color: '#475467', fontWeight: '600', fontSize: '11px' }, states: { hover: { fill: '#e3e8ef', style: { color: '#141b24' } }, select: { fill: '#fff1e9', stroke: ACCENT_COLOR, style: { color: ACCENT_COLOR, fontWeight: '700' } } } },
+        labelStyle: { color: '#5b6878', fontSize: '11px' }, inputStyle: { color: '#1e293b', fontSize: '11px' },
+        inputBoxBorderColor: '#d5dce5', inputBoxHeight: 22,
         buttons: [{ type: 'month', count: 1, text: '1月' }, { type: 'month', count: 6, text: '6月' }, { type: 'year', count: 1, text: '1年' }, { type: 'all', text: '全部' }],
       },
-      navigator: { enabled: true, height: 38, maskFill: 'rgba(234,107,23,0.10)', outlineColor: '#e0e6e9',
-        handles: { backgroundColor: '#fff', borderColor: '#b8c8cf' },
-        series: { type: 'areaspline', color: '#e5a276', fillOpacity: 0.06, lineWidth: 1 } },
+      navigator: { enabled: true, height: 30, maskFill: 'rgba(240,82,15,0.09)', outlineColor: '#d7dde5',
+        handles: { backgroundColor: '#fff', borderColor: '#94a3b8' },
+        series: { type: 'areaspline', color: '#e08955', fillOpacity: 0.06, lineWidth: 1 } },
       scrollbar: { enabled: false },
-      xAxis: { lineColor: '#e0e6e9', tickColor: '#e0e6e9', labels: { style: { color: '#62717b', fontSize: '11px' } } },
-      yAxis: [{ title: { text: label, style: { color: '#62717b', fontSize: '11px' } }, height: returns.length ? '66%' : '100%', opposite: true, gridLineColor: '#e8edf0', labels: { style: { color: '#62717b', fontSize: '11px' } } },
-        { title: { text: '日收益率 (%)', style: { color: '#62717b', fontSize: '11px' } }, top: '72%', height: '28%', visible: !!returns.length, offset: 0, gridLineColor: '#e8edf0', labels: { style: { color: '#62717b', fontSize: '11px' } } }],
-      tooltip: { shared: true, split: false, xDateFormat: '%Y-%m-%d', borderColor: '#e0e6e9', borderRadius: 8, backgroundColor: '#fff', shadow: false },
+      xAxis: { lineColor: '#cfd6e0', tickColor: '#cfd6e0', gridLineWidth: 1, gridLineColor: '#f1f4f8', labels: { style: { color: '#5b6878', fontSize: '11px' } } },
+      yAxis: [{ title: { text: label, margin: 8, style: { color: '#5b6878', fontSize: '11px' } }, height: returns.length ? '67%' : '100%', opposite: true, lineWidth: 1, lineColor: '#cfd6e0', gridLineDashStyle: 'ShortDot', gridLineColor: '#e3e8ef', labels: { align: 'left', x: 6, y: 3, style: { color: '#5b6878', fontSize: '11px' } } },
+        { title: { text: '日收益率 (%)', margin: 8, style: { color: '#5b6878', fontSize: '11px' } }, top: '73%', height: '27%', visible: !!returns.length, offset: 0, opposite: true, lineWidth: 1, lineColor: '#cfd6e0', gridLineDashStyle: 'ShortDot', gridLineColor: '#e3e8ef', labels: { align: 'left', x: 6, y: 3, style: { color: '#5b6878', fontSize: '11px' } } }],
+      tooltip: { shared: true, split: false, xDateFormat: '%Y-%m-%d', borderColor: '#cbd3de', borderRadius: 3, backgroundColor: '#ffffff', shadow: false },
       plotOptions: { series: { animation: false, dataGrouping: { enabled: false } } },
       series: [
-        { type: 'line', name: label, data: prices, cursor: 'pointer', point: { events: { click() { setPicked(new Date(this.x).toISOString().slice(0, 10)); } } }, color: PRIMARY_SERIES_COLOR, lineWidth: 2,
+        { type: 'line', name: label, data: prices, cursor: 'pointer', point: { events: { click() { setPicked(new Date(this.x).toISOString().slice(0, 10)); } } }, color: PRIMARY_SERIES_COLOR, lineWidth: 1.75,
           tooltip: { valueDecimals: 4, valueSuffix: label === '债券收益率' ? '%' : '' } },
         ...(returns.length ? [{ type: 'column' as const, name: '日收益率', yAxis: 1, data: returns, showInNavigator: false, borderWidth: 0,
           color: positive, negativeColor: negative, tooltip: { valueDecimals: 2, valueSuffix: '%' } }] : []),
-        { type: 'scatter', id: 'regimes', name: '回放状态', data: [], showInNavigator: false, marker: { radius: 4 }, tooltip: { pointFormat: '{point.name}' } },
+        { type: 'scatter', id: 'regimes', name: '回放状态', data: [], showInNavigator: false, marker: { radius: 3.5 }, tooltip: { pointFormat: '{point.name}' } },
       ],
     });
     ref.current = chart;

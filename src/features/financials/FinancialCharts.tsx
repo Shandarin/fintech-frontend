@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Highcharts from 'highcharts/highstock.js';
 import { FinancialBreakdown } from './FinancialBreakdown';
 import { IncomeSankey } from './IncomeSankey';
-import { Card, Field } from '../../components/ui';
+import { SavedViews } from '../../components/SavedViews';
+import { Input } from '../../components/ui/input';
+import { Button, Card, Field } from '../../components/ui';
 import { NativeSelect } from '../../components/ui/native-select';
 import { Table } from '../../components/ui/table';
 import { Icon } from '../../components/Icon';
@@ -30,10 +32,22 @@ export function FinancialCharts({ periods }: { periods: Period[] }) {
   </div>;
 }
 
+function TrendBars({ periods, metric }: { periods:Period[]; metric:string }) {
+  const values=periods.map(p=>p.facts[metric]?Number(p.facts[metric].value):null);
+  const scale=Math.max(1,...values.map(n=>Math.abs(n??0)));
+  return <svg width="65" height="24" viewBox={`0 0 ${values.length*6} 24`} role="img" aria-label="报告期趋势">
+    {values.map((v,i)=>v==null?null:<rect key={periods[i].end_date} x={i*6} y={v>0?12-11*v/scale:12} width="4"
+      height={Math.max(1,11*Math.abs(v)/scale)} fill="currentColor"><title>{periods[i].end_date+' · '+periods[i].facts[metric].value}</title></rect>)}</svg>;
+}
+
 function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basisControl: React.ReactNode }) {
   const [picked, setPicked] = useState({ day: '', metric: '' });
   const pick = useCallback((day: string, metric: string) => setPicked({ day, metric }), []);
   const selected = periods.find(p => p.end_date === picked.day) ?? periods[periods.length - 1];
+  const [keys, setKeys] = useState<string[]>(['revenue', 'operating_profit', 'operating_cash_flow']);
+  const [query, setQuery] = useState('');
+  const [trend, setTrend] = useState('');
+  const labels = new Map(periods.flatMap(p => Object.entries(p.facts).map(([key,f]) => [key,factName(key,f)] as const)));
   const unit = '百万 ' + selected.currency;
   const hasGroupIncome = periods.some(p => p.facts.net_income);
   const parentOnly = periods.some(p => !p.facts.net_income && p.facts.net_income_parent);
@@ -56,6 +70,19 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
         <strong>{amount.format(Number(fact.value) / millions)}</strong><small>{unit}</small>
       </a>;
     })}</div>}
+    <Card title="我的重点指标">
+      <SavedViews title="财报模板" storageKey="fintech.filing.views" value={keys} load={setKeys}
+        valid={v => Array.isArray(v) && v.every(k => typeof k === 'string')}/>
+      <Input aria-label="搜索财报指标" placeholder="搜索财报指标" value={query} onChange={e => setQuery(e.target.value)}/>
+      <NativeSelect aria-label="添加指标" value="" onChange={e => { if(e.target.value) setKeys([...keys,e.target.value]); }}>
+        <option value="">添加指标</option>{Array.from(labels).filter(([k,v]) => !keys.includes(k) && (k+v).toLowerCase().includes(query.toLowerCase())).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</NativeSelect>
+      <div className="table-scroll"><Table className="data-table highlight-table"><thead><tr><th>科目（{selected.currency}）</th>{periods.map(p => <th key={p.end_date}>{p.end_date}</th>)}</tr></thead>
+      <tbody>{keys.map((k,i) => <tr key={k}><th><Button variant="ghost" onClick={() => setTrend(k)}><TrendBars periods={periods} metric={k}/>{labels.get(k) || metricNames[k] || k}</Button>
+        <Button disabled={!i} aria-label={'上移 '+k} onClick={() => { const next=[...keys]; [next[i-1],next[i]]=[next[i],next[i-1]]; setKeys(next); }}>↑</Button>
+        <Button aria-label={'移除 '+k} onClick={() => setKeys(keys.filter(key=>key!==k))}>×</Button></th>
+        {periods.map(p => <td key={p.end_date}>{p.facts[k]?.value ?? '—'}</td>)}</tr>)}</tbody></Table></div>
+      {trend && keys.includes(trend) && <MetricChart periods={periods} metrics={[trend]} title={labels.get(trend) || trend} type="line" unit={unit} pick={pick} selected={selected} metric={trend}/>}
+    </Card>
     <IncomeSankey key={selected.filing.id + selected.end_date} period={selected} periods={periods}/>
     <div className="financials-chart-grid">
       <MetricChart periods={periods} metrics={revenueSeries} title="经营趋势" type="line" unit={unit} pick={pick}

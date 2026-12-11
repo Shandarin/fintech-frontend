@@ -28,10 +28,11 @@ npm run dev
 | 浏览器路径 | 本机目标 | 用途 |
 | --- | --- | --- |
 | /market-api/ | http://127.0.0.1:8082/api/ | 市场数据、新闻、指标、经济日历等 |
+| /market-ws/ | ws://127.0.0.1:8082/ws/ | 实时行情 WebSocket |
 | /api/ | http://127.0.0.1:8082/api/ | 回放等 API |
 | /ws/ | ws://127.0.0.1:8082/ws/ | 回放 WebSocket |
 
-后端新机器启动见 FinanceTech 的 docs/team-setup.md。行情和回放共用一个 Java API，在后端环境中设置 API_PORT=8082 和 STREAM_ENABLED=true。正式数据页面使用 dataset=main，需要授权导入；仅运行后端默认 demo 不会生成 main 数据。真实回放还需要模型包与流处理服务，具体验收见 [沪深300回放联调](hs300-replay.md)，其中旧机器绝对路径必须替换，不能照搬。
+后端新机器启动见 FinanceTech 的 docs/team-setup.md。行情和回放共用一个 Java API。本地后端可设置 `API_PORT=8082`，需要回放时再启用 `STREAM_ENABLED=true`。正式数据页面使用 dataset=main，需要授权导入；仅运行后端默认 demo 不会生成 main 数据。真实回放还需要模型包与流处理服务，具体验收见 [沪深300回放联调](hs300-replay.md)，其中旧机器绝对路径必须替换，不能照搬。
 
 可先检查市场数据服务：
 
@@ -40,7 +41,25 @@ curl -fsS http://localhost:8082/api/v1/health
 curl -fsS 'http://localhost:8082/api/v1/indicators?dataset=main'
 ```
 
-后端端口不同时，调整 vite.config.ts 的代理目标并重启 Vite。远程浏览器中的 localhost 指向访问者自己的机器，优先使用上述同源代理。
+### 通过 SSH 连接阿里云 dev 后端
+
+远端 Java API 默认监听服务器的 `127.0.0.1:8080`。用本机 `18082` 建 SSH 隧道，便可继续使用 `8082` 上的本地后端。第一条命令在独立的 PowerShell 窗口执行，并在联调期间保持窗口开启。将 `SSH_USER@SERVER_IP` 替换成服务器的登录账号和公网地址，按需要添加 `-i` 指定本机密钥。
+
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18082:127.0.0.1:8080 SSH_USER@SERVER_IP
+```
+
+再在前端仓库的 PowerShell 窗口启动：
+
+```powershell
+curl.exe -fsS http://127.0.0.1:18082/api/v1/health
+$env:FINTECH_BACKEND_URL = 'http://127.0.0.1:18082'
+npm run dev -- --host 127.0.0.1 --strictPort
+```
+
+打开 `http://127.0.0.1:5173`，并通过 `http://127.0.0.1:5173/api/v1/health` 检查 Vite 代理。四条路径共用 `FINTECH_BACKEND_URL`，也可以把它放在前端忽略提交的 `.env.local`。测试受保护的实时行情时，按 README 配置服务端的 `MARKET_ACCESS_TOKEN` 或 `MARKET_ACCESS_TOKEN_FILE`。
+
+如果 5173 已被占用，可以关闭旧的 Vite 进程，或添加 --port 指定其他端口。使用其他端口测试 WebSocket 时，把前端的实际 Origin 加入后端 FRONTEND_ORIGINS。
 
 .env.example 提供可选 VITE_API_BASE_URL、VITE_WS_URL；仅对读取这些变量的代码有效，不能覆盖所有页面中固定的 /market-api 路径。VITE_ 配置会进入浏览器产物，禁止存放密钥；修改后需重启开发服务或重新构建。
 

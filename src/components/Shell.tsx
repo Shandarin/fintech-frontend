@@ -139,42 +139,50 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <header className="workbench-header">
       <div className="workbench-bar">
         <a href="#/overview" className="workbench-home" aria-label="FinTech 首页" onClick={closeMenus}><Brand/></a>
-        <nav className="workbench-primary" aria-label="主要导航">
-          {primaryLinks.map(n => <a href={n.href} key={n.href} aria-current={n.href === current ? 'page' : undefined}>
-            {n.name}
-          </a>)}
-          <Menu.Root open={toolsOpen} onOpenChange={setToolsOpen} modal={false}>
-            <Menu.Trigger className="workbench-tools-trigger" data-active={toolIsActive || undefined}>
-              工具<Icon name="down" size={13}/>
-            </Menu.Trigger>
-            <Menu.Portal><Menu.Positioner className="workbench-menu-positioner" align="start" sideOffset={6}>
-              <Menu.Popup id="tools-navigation" className="workbench-menu" aria-label="工具">
-                {tools.map(n => <Menu.LinkItem key={n.href} href={n.href} label={n.name} closeOnClick aria-current={n.href === current ? 'page' : undefined}>
-                  <Icon name={n.icon} size={16}/><span>{n.name}</span>
-                  {n.href === current && <Icon name="check" size={14}/>}
-                </Menu.LinkItem>)}
-              </Menu.Popup>
-            </Menu.Positioner></Menu.Portal>
-          </Menu.Root>
-        </nav>
+        <button className="workbench-search" type="button" aria-label="搜索资产与功能" aria-haspopup="dialog" onClick={() => setOverlay('search')}>
+          <Icon name="search" size={15}/><span>搜索资产与功能</span><kbd>{shortcut}</kbd>
+        </button>
         <div className="workbench-actions">
-          <button className="workbench-search" type="button" aria-label="搜索资产与功能" aria-haspopup="dialog" onClick={() => setOverlay('search')}>
-            <Icon name="search" size={16}/><span>搜索资产与功能</span><kbd>{shortcut}</kbd>
-          </button>
           <a className="workbench-settings" href="#/settings" aria-label="显示设置" title="显示设置" aria-current={app.route === 'settings' ? 'page' : undefined}>
-            <Icon name="settings" size={18}/>
+            <Icon name="settings" size={16}/>
           </a>
           <IconButton className="workbench-mobile-trigger" icon="menu" label="展开导航" aria-expanded={overlay === 'navigation'}
             aria-controls="mobile-navigation" aria-haspopup="dialog" onClick={() => setOverlay('navigation')}/>
         </div>
       </div>
     </header>
-    <div className="main-shell">
-      <main id="main-content" tabIndex={-1} className="content" key={app.route}>{children}</main>
-      <footer className="app-footer workbench-footer">
-        <span>FinTech</span>
-        <div><a href="#/data?tab=calendar">经济日历</a><a href="#/quality">数据管理</a><button type="button" onClick={() => setOverlay('notices')}>第三方声明</button></div>
-      </footer>
+    <div className="workbench-body">
+      <aside className="workbench-rail">
+        <nav className="workbench-primary" aria-label="主要导航">
+          <div className="workbench-nav-group">
+            {primaryLinks.map(n => <a href={n.href} key={n.href} title={n.name} aria-current={n.href === current ? 'page' : undefined}>
+              <Icon name={n.icon} size={15}/><span>{n.name}</span>
+            </a>)}
+          </div>
+          <div className="workbench-nav-tools">
+            <Menu.Root open={toolsOpen} onOpenChange={setToolsOpen} modal={false}>
+              <Menu.Trigger className="workbench-tools-trigger" data-active={toolIsActive || undefined}>
+                <Icon name="layers" size={15}/><span>工具</span><Icon name="down" size={12}/>
+              </Menu.Trigger>
+              <Menu.Portal><Menu.Positioner className="workbench-menu-positioner" side="right" align="end" sideOffset={8}>
+                <Menu.Popup id="tools-navigation" className="workbench-menu" aria-label="工具">
+                  {tools.map(n => <Menu.LinkItem key={n.href} href={n.href} label={n.name} closeOnClick aria-current={n.href === current ? 'page' : undefined}>
+                    <Icon name={n.icon} size={15}/><span>{n.name}</span>
+                    {n.href === current && <Icon name="check" size={13}/>}
+                  </Menu.LinkItem>)}
+                </Menu.Popup>
+              </Menu.Positioner></Menu.Portal>
+            </Menu.Root>
+          </div>
+        </nav>
+      </aside>
+      <div className="main-shell">
+        <main id="main-content" tabIndex={-1} className="content" key={app.route}>{children}</main>
+        <footer className="app-footer workbench-footer">
+          <span>FinTech</span>
+          <div><a href="#/data?tab=calendar">经济日历</a><a href="#/quality">数据管理</a><button type="button" onClick={() => setOverlay('notices')}>第三方声明</button></div>
+        </footer>
+      </div>
     </div>
     <div className="toast-stack" aria-live="polite">{app.toasts.map(t => <div key={t.id} className={`toast toast-${t.tone}`} role="status">
       <Icon name={t.tone === 'error' ? 'warning' : t.tone === 'success' ? 'check' : 'info'} size={18}/>

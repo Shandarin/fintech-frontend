@@ -106,7 +106,7 @@ export default function Overview(): React.ReactElement {
     async function loadHistory(): Promise<Record<string, Prediction[]>> {
       const [models, sessions] = await Promise.all([
         pages<{ model_id: string; asset_id: string }>('api/v1/models', controller.signal),
-        pages<{ model_id: string; session_id: string; status: string }>('api/v1/stream/sessions', controller.signal),
+        pages<{ model_id: string; session_id: string; status: string; end_date: string }>('api/v1/stream/sessions', controller.signal),
       ]).catch(async error => {
         const status = await requestJson('/api/v1', 'stream/status', { signal: controller.signal });
         if (status.status === 200 && (status.body as { ready?: boolean } | null)?.ready === false) return [[], []] as const;

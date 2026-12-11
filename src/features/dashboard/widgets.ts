@@ -5,7 +5,7 @@ export const DASHBOARD_WIDGETS = [
   { id: 'intraday', title: '当天走势', icon: 'activity', span: 'wide' },
   { id: 'benchmarks', title: '指数行情', icon: 'chart', span: 'wide' },
   { id: 'performance', title: '市场表现', icon: 'activity', span: 'wide' },
-  { id: 'regime', title: '沪深300 市场状态', icon: 'layers', span: 'narrow' },
+  { id: 'regime', title: '四类资产市场状态', icon: 'layers', span: 'narrow' },
   { id: 'documents', title: '最新资讯', icon: 'book', span: 'wide' },
   { id: 'shortcuts', title: '快捷入口', icon: 'grid', span: 'narrow' },
   { id: 'tools', title: '研究与工具', icon: 'settings', span: 'full' },

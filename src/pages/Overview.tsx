@@ -23,6 +23,13 @@ import { normaliseAssets, type AssetRow } from '../features/market/assets';
 type Price = { business_date: string; value: string; daily_return: number | null };
 type Prediction = { business_date: string; asset_id: string; state_id: number; state_name: string; probabilities: number[] };
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
+type RegimeGroup = { assetId: string; label: string };
+const REGIME_GROUPS: readonly RegimeGroup[] = [
+  { assetId: '沪深300', label: 'A 股权益' },
+  { assetId: '中国10年国债收益率', label: '中国债券' },
+  { assetId: '标普500', label: '全球权益' },
+  { assetId: 'COMEX黄金期货', label: '商品/另类' },
+];
 const validPrice = (row: Price) => row && typeof row.business_date === 'string' && hasQuoteValue(row);
 
 type TerminalSlot = 'left' | 'center' | 'right';
@@ -58,7 +65,7 @@ export default function Overview(): React.ReactElement {
   const [resetOpen, setResetOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [quotes, setQuotes] = useState<Record<string, Price[]>>({});
-  const [history, setHistory] = useState<Prediction[]>([]);
+  const [histories, setHistories] = useState<Record<string, Prediction[]>>({});
   const [documents, setDocuments] = useState<Document[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState(0);
@@ -77,7 +84,7 @@ export default function Overview(): React.ReactElement {
 
   useEffect(() => {
     const controller = new AbortController();
-    setQuotes({}); setHistory([]); setDocuments([]); setErrors([]);
+    setQuotes({}); setHistories({}); setDocuments([]); setErrors([]);
     const requests = (wantQuotes ? quoteNames.length : 0) + Number(wantHistory) + Number(wantDocuments);
     setPending(requests);
     const complete = () => { if (!controller.signal.aborted) setPending(value => Math.max(0, value - 1)); };
@@ -96,7 +103,7 @@ export default function Overview(): React.ReactElement {
     if (wantQuotes) for (const name of quoteNames) {
       loadQuote(name).then(rows => { if (!controller.signal.aborted) setQuotes(previous => ({ ...previous, [name]: rows })); }).catch(() => fail(name)).finally(complete);
     }
-    async function loadHistory(): Promise<Prediction[]> {
+    async function loadHistory(): Promise<Record<string, Prediction[]>> {
       const [models, sessions] = await Promise.all([
         pages<{ model_id: string; asset_id: string }>('api/v1/models', controller.signal),
         pages<{ model_id: string; session_id: string; status: string }>('api/v1/stream/sessions', controller.signal),
@@ -105,11 +112,19 @@ export default function Overview(): React.ReactElement {
         if (status.status === 200 && (status.body as { ready?: boolean } | null)?.ready === false) return [[], []] as const;
         throw error;
       });
-      const session = sessions.find(row => row.status === 'COMPLETED' && models.some(model => model.asset_id === '沪深300' && model.model_id === row.model_id));
-      return session ? pages<Prediction>('api/v1/regimes', controller.signal, { session_id: session.session_id }) : [];
+      const results = await Promise.all(REGIME_GROUPS.map(async group => {
+        // One card per asset group; a group without a completed replay session stays absent.
+        const session = sessions.find(row => row.status === 'COMPLETED'
+          && models.some(model => model.asset_id === group.assetId && model.model_id === row.model_id));
+        if (!session) return [group.assetId, []] as const;
+        const rows = await pages<Prediction>('api/v1/regimes', controller.signal, { session_id: session.session_id }).catch(() => [] as Prediction[]);
+        return [group.assetId, rows.filter(row => row?.business_date && row.state_name && Number.isInteger(row.state_id) && row.state_id >= 0)
+          .sort((a, b) => a.business_date.localeCompare(b.business_date))] as const;
+      }));
+      return Object.fromEntries(results.filter(([, rows]) => rows.length > 0));
     }
-    if (wantHistory) loadHistory().then(rows => {
-      if (!controller.signal.aborted) setHistory(rows.filter(row => row?.business_date && row.state_name && Number.isInteger(row.state_id) && row.state_id >= 0).sort((a, b) => a.business_date.localeCompare(b.business_date)));
+    if (wantHistory) loadHistory().then(result => {
+      if (!controller.signal.aborted) setHistories(result);
     }).catch(() => fail('市场状态')).finally(complete);
     if (wantDocuments) requestJson('/market-api/v1', 'documents?' + new URLSearchParams({ dataset: 'main', limit: '6', cursor: '' }), { signal: controller.signal }).then(response => {
       const body = response.body as { items?: Document[] };
@@ -135,14 +150,13 @@ export default function Overview(): React.ReactElement {
     const series = days.length ? comparable.filter(series => series.byDay.get(days[0]) !== 0).map(series => ({ name: series.name, color: series.color, values: days.map(day => (series.byDay.get(day)! / series.byDay.get(days[0])! - 1) * 100) })) : [];
     return { days, series };
   }, [quotes, period]);
-  const latest = history.at(-1);
-  const probability = latest?.probabilities?.[latest.state_id];
-  const hasProbability = typeof probability === 'number' && Number.isFinite(probability) && probability >= 0 && probability <= 1;
-  const hasData = available.length > 0 || history.length > 0 || documents.length > 0;
-  const exportReport = () => downloadFile('FinTech-市场快照.json', JSON.stringify({ ...(available.length ? { quotes: Object.fromEntries(available.map(name => [name, quotes[name].at(-1)])) } : {}), ...(latest ? { replay: latest } : {}), ...(documents.length ? { documents } : {}) }, null, 2), 'application/json');
+  const groupCards = REGIME_GROUPS.map(group => ({ group, rows: histories[group.assetId] || [] })).filter(card => card.rows.length > 0);
+  const latestDate = groupCards.map(card => card.rows.at(-1)!.business_date).sort().at(-1);
+  const hasData = available.length > 0 || groupCards.length > 0 || documents.length > 0;
+  const exportReport = () => downloadFile('FinTech-市场快照.json', JSON.stringify({ ...(available.length ? { quotes: Object.fromEntries(available.map(name => [name, quotes[name].at(-1)])) } : {}), ...(groupCards.length ? { regimes: Object.fromEntries(groupCards.map(card => [card.group.label, card.rows.at(-1)])) } : {}), ...(documents.length ? { documents } : {}) }, null, 2), 'application/json');
   const timestamp = available.map(name => quotes[name].at(-1)!.business_date).sort().at(-1);
   const cardVisible: Record<DashboardWidgetId, boolean> = {
-    monitoring:true, benchmarks: true, performance: chart.series.length > 0, regime: !!latest,
+    monitoring:true, benchmarks: true, performance: chart.series.length > 0, regime: groupCards.length > 0,
     documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:true,
   };
   const visible = widgets.filter(id => cardVisible[id]);
@@ -191,8 +205,22 @@ export default function Overview(): React.ReactElement {
           case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}</div>}>
             <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><TimeChart labels={chart.days} series={chart.series} height={242} zero/></div>
           </DashboardWidget>;
-          case 'regime': return latest && <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">最近一次已完成回放的模型输出，{latest.business_date}。</Info>}>
-            <div className="card-inner dashboard-state"><time dateTime={latest.business_date}>{latest.business_date}</time><h2 className="current-state">{latest.state_name}</h2>{hasProbability && <div className="state-confidence"><span>状态归属概率</span><strong>{(probability * 100).toFixed(1)}<small>%</small></strong><div className="probability-track"><i style={{ width: `${Math.max(0, Math.min(100, probability * 100))}%` }}/></div></div>}<div className="state-timeline" aria-label="历史状态变化">{history.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} style={{ background: CHART_COLORS[row.state_id % CHART_COLORS.length] }}/>)}</div><a className="text-link" href="#/regimes">查看回放<Icon name="arrow" size={16}/></a></div>
+          case 'regime': return groupCards.length > 0 && <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">四类资产各自最近一次已完成回放的模型输出{latestDate ? `，截至 ${latestDate}` : ''}。</Info>}>
+            <div className="card-inner dashboard-state-grid">
+              {groupCards.map(({ group, rows }) => {
+                const latest = rows.at(-1)!;
+                const probability = latest.probabilities?.[latest.state_id];
+                const hasProbability = typeof probability === 'number' && Number.isFinite(probability) && probability >= 0 && probability <= 1;
+                return <div className="dashboard-state" key={group.assetId}>
+                  <span className="regime-group-label">{group.label}</span>
+                  <time dateTime={latest.business_date}>{latest.business_date}</time>
+                  <h2 className="current-state">{latest.state_name}</h2>
+                  {hasProbability && <div className="state-confidence"><span>状态归属概率</span><strong>{(probability * 100).toFixed(1)}<small>%</small></strong><div className="probability-track"><i style={{ width: `${Math.max(0, Math.min(100, probability * 100))}%` }}/></div></div>}
+                  <div className="state-timeline" aria-label={`${group.label}历史状态变化`}>{rows.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} style={{ background: CHART_COLORS[row.state_id % CHART_COLORS.length] }}/>)}</div>
+                </div>;
+              })}
+            </div>
+            <a className="text-link dashboard-state-link" href="#/regimes">查看回放<Icon name="arrow" size={16}/></a>
           </DashboardWidget>;
           case 'documents': return <DashboardWidget key={id} {...frameProps(id)} action={<a className="dashboard-inline-link" href="#/data?tab=news">全部资讯<Icon name="arrow" size={14}/></a>}>
             <div className="dashboard-news">{documents.map(doc => <button type="button" key={doc.record_id} className="dashboard-news-row" onClick={() => setSelectedDocument(doc.record_id)}><span className="dashboard-news-title">{doc.title}</span><span className="dashboard-news-meta">{OVERVIEW_DOCUMENT_TYPE_LABELS[doc.metric] || doc.metric}{!!doc.date_known && <time dateTime={doc.business_date}>{doc.business_date}</time>}</span></button>)}</div>

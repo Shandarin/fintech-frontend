@@ -12,7 +12,7 @@ export const DASHBOARD_WIDGETS = [
 ] as const;
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'documents', 'performance', 'regime', 'shortcuts'];
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = DASHBOARD_WIDGETS.map(widget => widget.id);
 const known = new Set<string>(DASHBOARD_WIDGETS.map(widget => widget.id));
 
 export function sanitizeDashboardWidgets(value: unknown): DashboardWidgetId[] {

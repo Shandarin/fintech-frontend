@@ -58,37 +58,29 @@ jobs:
               -- "$DEPLOY_USER@$DEPLOY_HOST" "$@"
           }
 
-          caddy_image=caddy:2.11.3
-          caddy_source=docker.io/library/caddy@sha256:3739ea4f0c877259a693d932693cf8f3408e9a9497c004f031b0e830e93e1546
-          config_hash=$(sha256sum < deploy/Caddyfile.dev)
+          caddy_image=docker.io/library/caddy@sha256:3739ea4f0c877259a693d932693cf8f3408e9a9497c004f031b0e830e93e1546
+          sed "s/__SITE_HOST__/$DEPLOY_HOST/g" deploy/Caddyfile.dev > "$RUNNER_TEMP/Caddyfile.dev"
+          config_hash=$(sha256sum < "$RUNNER_TEMP/Caddyfile.dev")
           caddy_ready=$(remote "set -- '${config_hash%% *}';" '
             state="$HOME/.financetech-dev-caddy"
             if [ -f "$state/ready" ] && [ -f "$state/Caddyfile" ] &&
                [ "$(sha256sum < "$state/Caddyfile" | cut -d " " -f 1)" = "$1" ] &&
-               docker container inspect financetech-dev-caddy >/dev/null 2>&1; then
+               [ "$(docker container inspect --format "{{if index .NetworkSettings.Networks \"financetech-dev_internal\"}}connected{{end}}" financetech-dev-caddy 2>/dev/null)" = connected ]; then
               docker start financetech-dev-caddy >/dev/null && printf ready
             fi
           ')
           if [ "$caddy_ready" != ready ]; then
             if ! remote "docker image inspect $caddy_image >/dev/null"; then
-              mirror="m.daocloud.io/$caddy_source"
-              if remote "timeout 90s docker pull --platform linux/amd64 $mirror &&
-                         docker image tag $mirror $caddy_image"; then
-                printf 'Caddy image pulled from DaoCloud on the server.\n'
-              else
-                printf 'DaoCloud unavailable. Uploading the pinned Caddy image from Actions.\n'
-                docker pull --platform linux/amd64 "$caddy_source"
-                docker image tag "$caddy_source" "$caddy_image"
-                docker image save "$caddy_image" | gzip -1 | remote docker image load
-              fi
+              remote "timeout 90s docker pull --platform linux/amd64 $caddy_image" < /dev/null
             fi
-            tar -cf - -C deploy Caddyfile.dev bootstrap-caddy.sh | remote "set -- '$caddy_image';" '
+            tar -cf - -C "$RUNNER_TEMP" Caddyfile.dev -C "$GITHUB_WORKSPACE/deploy" bootstrap-caddy.sh |
+              remote "set -- '$caddy_image' '$DEPLOY_HOST';" '
               set -eu
               stage=$(mktemp -d)
               cleanup() { rm -rf -- "$stage"; }
               trap cleanup EXIT
               tar -xf - -C "$stage"
-              bash "$stage/bootstrap-caddy.sh" "$1"
+              bash "$stage/bootstrap-caddy.sh" "$1" "$2"
             '
           fi
 
@@ -110,3 +102,28 @@ jobs:
               mv -Tf -- "$release.next" current
               readlink current
             ' < "$RUNNER_TEMP/frontend.tar.gz"
+
+          if ! curl --noproxy '*' --fail --silent --show-error --connect-timeout 5 --max-time 10 \
+              --retry 18 --retry-all-errors --retry-delay 5 \
+              --output "$RUNNER_TEMP/published-index.html" "https://$DEPLOY_HOST/"; then
+            remote 'docker logs --tail 50 financetech-dev-caddy' >&2
+            exit 1
+          fi
+          cmp dist/index.html "$RUNNER_TEMP/published-index.html"
+          curl --noproxy '*' --fail --silent --show-error --max-time 15 \
+            "https://$DEPLOY_HOST/market-api/v1/assets?limit=1" |
+            jq -e '.items | type == "array"' >/dev/null
+          curl --noproxy '*' --fail --silent --show-error --max-time 15 \
+            "https://$DEPLOY_HOST/api/v1/health" |
+            jq -e '.status == "UP"' >/dev/null
+          status=$(curl --noproxy '*' --silent --show-error --max-time 15 \
+            --header "Origin: https://$DEPLOY_HOST" --header 'Content-Type: application/json' \
+            --data '{"kind":"INTERVAL","hours":24}' \
+            --output "$RUNNER_TEMP/monitoring-preview.json" --write-out '%{http_code}' \
+            "https://$DEPLOY_HOST/market-api/v1/monitoring/schedule/preview")
+          jq -e --arg status "$status" '
+            ($status == "200" and (.times | length == 3))
+            or ($status == "401" and .code == "UNAUTHORIZED")
+            or ($status == "503" and .code == "DISABLED")
+          ' "$RUNNER_TEMP/monitoring-preview.json" >/dev/null
+          printf 'Verified frontend at https://%s/ with API reads and POST forwarding.\n' "$DEPLOY_HOST"

@@ -1,9 +1,9 @@
 {
 	admin off
-	default_sni 47.117.137.211
+	default_sni __SITE_HOST__
 }
 
-https://47.117.137.211 {
+https://__SITE_HOST__ {
 	tls {
 		issuer acme {
 			dir https://acme-v02.api.letsencrypt.org/directory
@@ -17,11 +17,25 @@ https://47.117.137.211 {
 		X-Frame-Options SAMEORIGIN
 	}
 
-	@backend path /api /api/* /market-api /market-api/* /ws /ws/* /market-ws /market-ws/* /graphql
-	respond @backend 404
-
+	@market_api path /market-api /market-api/*
+	@market_ws path /market-ws /market-ws/*
+	@backend path /api /api/* /ws /ws/* /graphql /actuator /actuator/* /docs /swagger-ui.html /swagger-ui/* /v3/api-docs /v3/api-docs/*
 	@entry path / /index.html
 	header @entry Cache-Control no-cache
 	root * /var/www/financetech-dev/current
-	file_server
+
+	handle @market_api {
+		uri path_regexp ^/market-api(/|$) /api$1
+		reverse_proxy api:8080
+	}
+	handle @market_ws {
+		uri path_regexp ^/market-ws(/|$) /ws$1
+		reverse_proxy api:8080
+	}
+	handle @backend {
+		reverse_proxy api:8080
+	}
+	handle {
+		file_server
+	}
 }

@@ -6,6 +6,8 @@ import { sanitizeDashboardWidgets } from '../features/dashboard/widgets';
 // Never rehydrate market data, accounts, permissions, alerts or model outputs from it.
 export const STORAGE_KEY = 'fintech.preferences.v2';
 const LEGACY_KEY = 'regimelab.workspace.v1';
+const DASHBOARD_VERSION = 2;
+const PREVIOUS_DEFAULT_WIDGETS = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
 export function readState(): PersistedState {
   const base = initialState();
   try {
@@ -18,7 +20,14 @@ export function readState(): PersistedState {
     }
     // Versions before dashboardVersion did not render their stored demo widget IDs.
     // Ignore them rather than converting retired demo panels into live market panels.
-    if (saved.dashboardVersion === 1) base.widgets = sanitizeDashboardWidgets(saved.widgets);
+    if (saved.dashboardVersion === DASHBOARD_VERSION) {
+      base.widgets = sanitizeDashboardWidgets(saved.widgets);
+    } else if (saved.dashboardVersion === 1 && Array.isArray(saved.widgets)) {
+      // Version 1 saved the default layout even if the user never edited it.
+      const wasDefault = saved.widgets.length === PREVIOUS_DEFAULT_WIDGETS.length &&
+        PREVIOUS_DEFAULT_WIDGETS.every((id, index) => saved.widgets[index] === id);
+      if (!wasDefault) base.widgets = sanitizeDashboardWidgets(saved.widgets);
+    }
     if (Array.isArray(saved.benchmarks)) base.benchmarks = [...new Set<string>(saved.benchmarks.filter((id: unknown): id is string => typeof id === 'string' && !!id.trim()))];
     // Old watchlist IDs identify synthetic assets, so only read the new key's entries.
     if (localStorage.getItem(STORAGE_KEY) && Array.isArray(saved.watchlist)) base.watchlist = [...new Set<string>(saved.watchlist.filter((id: unknown): id is string => typeof id === 'string'))];
@@ -29,7 +38,7 @@ export function readState(): PersistedState {
 }
 export function writeState(state: PersistedState): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schema: 2, dashboardVersion: 1, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, watchlist: state.watchlist, watchGroups:state.watchGroups, benchmarks: state.benchmarks }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schema: 2, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
     return true;
   } catch { return false; }
 }

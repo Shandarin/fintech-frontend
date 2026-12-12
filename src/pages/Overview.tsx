@@ -30,6 +30,7 @@ const REGIME_GROUPS: readonly RegimeGroup[] = [
   { assetId: '标普500', label: '全球权益' },
   { assetId: 'COMEX黄金期货', label: '商品/另类' },
 ];
+const REGIME_TIMELINE_DAYS = 60;
 const validPrice = (row: Price) => row && typeof row.business_date === 'string' && hasQuoteValue(row);
 
 type TerminalSlot = 'left' | 'center' | 'right';
@@ -207,18 +208,19 @@ export default function Overview(): React.ReactElement {
           case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}</div>}>
             <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><TimeChart labels={chart.days} series={chart.series} height={242} zero/></div>
           </DashboardWidget>;
-          case 'regime': return groupCards.length > 0 && <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">四类资产各自最近一次已完成回放的模型输出{latestDate ? `，截至 ${latestDate}` : ''}。</Info>}>
+          case 'regime': return groupCards.length > 0 && <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">四类资产各自最近一次已完成回放的模型输出{latestDate ? `，截至 ${latestDate}` : ''}。卡片时间线仅显示近 {REGIME_TIMELINE_DAYS} 日状态；点击「查看回放」查看全量回放。</Info>}>
             <div className="card-inner dashboard-state-grid">
               {groupCards.map(({ group, rows }) => {
                 const latest = rows.at(-1)!;
                 const probability = latest.probabilities?.[latest.state_id];
                 const hasProbability = typeof probability === 'number' && Number.isFinite(probability) && probability >= 0 && probability <= 1;
+                const visible = rows.slice(-REGIME_TIMELINE_DAYS);
                 return <div className="dashboard-state" key={group.assetId}>
                   <span className="regime-group-label">{group.label}</span>
                   <time dateTime={latest.business_date}>{latest.business_date}</time>
                   <h2 className="current-state">{latest.state_name}</h2>
                   {hasProbability && <div className="state-confidence"><span>状态归属概率</span><strong>{(probability * 100).toFixed(1)}<small>%</small></strong><div className="probability-track"><i style={{ width: `${Math.max(0, Math.min(100, probability * 100))}%` }}/></div></div>}
-                  <div className="state-timeline" aria-label={`${group.label}历史状态变化`}>{rows.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} style={{ background: CHART_COLORS[row.state_id % CHART_COLORS.length] }}/>)}</div>
+                  <div className="state-timeline" aria-label={`${group.label}近 ${REGIME_TIMELINE_DAYS} 日状态变化`}>{visible.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} style={{ background: CHART_COLORS[row.state_id % CHART_COLORS.length] }}/>)}</div>
                 </div>;
               })}
             </div>

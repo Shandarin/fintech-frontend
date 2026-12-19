@@ -42,6 +42,7 @@ const REGIME_STATE_META: Record<string, { label: string; tone: 'bull' | 'bear' |
 const REGIME_BULL_COLOR = '#22c55e';
 const REGIME_NEUTRAL_COLOR = '#eab308';
 const REGIME_BEAR_COLOR = '#ef4444';
+const REGIME_TIMELINE_DAYS = 60;
 function classifyState(stateName: string) {
   return REGIME_STATE_META[stateName] ?? { label: stateName, tone: 'neutral' as const };
 }
@@ -121,25 +122,21 @@ export default function Overview(): React.ReactElement {
     async function loadHistory(): Promise<void> {
       const [models, sessions] = await Promise.all([
         pages<{ model_id: string; asset_id: string; state_names: string[] }>('api/v1/models', controller.signal),
-        pages<{ model_id: string; session_id: string; status: string }>('api/v1/stream/sessions', controller.signal),
+        pages<{ model_id: string; session_id: string; status: string; end_date: string }>('api/v1/stream/sessions', controller.signal),
       ]);
       const completed = sessions.filter(row => row.status === 'COMPLETED');
       const results: Record<string, Prediction[]> = {};
       const names: Record<string, string[]> = {};
       await Promise.all(activeRegimeWidgets.map(async widgetId => {
         const assetId = REGIME_WIDGET_ASSETS[widgetId];
-        const candidates = models
-          .filter(model => model.asset_id === assetId)
-          .sort((a, b) => b.model_id.localeCompare(a.model_id));
-        let session = null;
-        for (const model of candidates) {
-          session = completed.find(row => row.model_id === model.model_id);
-          if (session) {
-            names[assetId] = model.state_names;
-            break;
-          }
-        }
+        const candidates = models.filter(model => model.asset_id === assetId);
+        const modelById = new Map(candidates.map(model => [model.model_id, model]));
+        const session = completed
+          .filter(row => modelById.has(row.model_id))
+          .sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? ''))[0];
         if (!session) return;
+        const model = modelById.get(session.model_id)!;
+        names[assetId] = model.state_names;
         const rows = await pages<Prediction>('api/v1/regimes', controller.signal, { session_id: session.session_id });
         results[assetId] = rows.filter(row => row?.business_date && row.state_name && Number.isInteger(row.state_id) && row.state_id >= 0)
           .sort((a, b) => a.business_date.localeCompare(b.business_date));
@@ -236,10 +233,10 @@ export default function Overview(): React.ReactElement {
             const probs = raw.map(p => p / total);
             const maxIndex = probs.reduce((idx, p, i, arr) => p > arr[idx] ? i : idx, 0);
             const meta = classifyState(latest.state_name);
-            const recent = rows?.slice(-30) ?? [];
+            const recent = rows?.slice(-REGIME_TIMELINE_DAYS) ?? [];
             const values = recent.map(r => Number(r.close)).filter(Number.isFinite);
             const stateColors = [REGIME_BEAR_COLOR, REGIME_NEUTRAL_COLOR, REGIME_BULL_COLOR];
-            return <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">{today ? '基于当日实时数据的模型推断' : '最近一次已完成回放的模型输出'}，{latest.business_date}。</Info>}>
+            return <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">{today ? '基于当日实时数据的模型推断' : '最近一次已完成回放的模型输出'}，{latest.business_date}。时间线仅展示近 {REGIME_TIMELINE_DAYS} 日。</Info>}>
               <div className="card-inner dashboard-state">
                 <div className="state-header"><time dateTime={latest.business_date}>{latest.business_date}</time>{today && <span className="state-live">实时</span>}<span className="state-asof">{today ? '收盘更新' : '数据截止'}</span></div>
                 <h2 className={`current-state current-state-${meta.tone}`}>{latest.state_name} <small>{(probs[maxIndex] * 100).toFixed(1)}%</small></h2>
@@ -257,8 +254,8 @@ export default function Overview(): React.ReactElement {
                     ))}
                   </div>
                 </div>
-                {values.length > 1 && <div className="state-spark" aria-label="最近30个观测日走势"><Sparkline values={values} positive={meta.tone === 'bull'} height={48}/></div>}
-                <div className="state-timeline" aria-label="历史状态变化">{rows?.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} className={`state-tick state-tick-${stateTone(row.state_name)}`}/>)}</div>
+                {values.length > 1 && <div className="state-spark" aria-label={`最近${REGIME_TIMELINE_DAYS}个观测日走势`}><Sparkline values={values} positive={meta.tone === 'bull'} height={48}/></div>}
+                <div className="state-timeline" aria-label={`近${REGIME_TIMELINE_DAYS}日历史状态变化`}>{recent.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${row.state_name}`} className={`state-tick state-tick-${stateTone(row.state_name)}`}/>)}</div>
                 <a className="text-link" href={`#/regimes?asset=${encodeURIComponent(assetId)}`}>查看回放<Icon name="arrow" size={16}/></a>
               </div>
             </DashboardWidget>;

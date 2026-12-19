@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
 import { read } from '../services/replay';
+import { STATIC_MODELS, loadStaticModel, type StaticModel } from '../services/modelOutput';
 import { ordered, modelFrom, sessionFrom, predictionFrom, observationFrom, featureLabels, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
@@ -28,6 +29,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const [historyError, setHistoryError] = useState<{ sessionId: string; message: string }>();
   const [reload, setReload] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [staticSnapshot, setStaticSnapshot] = useState<Snapshot>();
+  const [staticBusy, setStaticBusy] = useState(false);
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
   const [date, setDate] = useState('');
   const [featureKey, setFeatureKey] = useState('momentum_20d');
@@ -37,13 +40,15 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const sessionRevision = useRef(0);
   const pendingSessions = useRef(new Map<string, Session>());
   const model = models.find(item => item.model_id === modelId);
+  const staticModel = STATIC_MODELS.find(item => item.model_id === modelId);
+  const isStatic = Boolean(staticModel);
   const relevantSessions = sessions.filter(item => item.model_id === modelId);
   const session = relevantSessions.find(item => item.session_id === id);
   const isResearch = section === 'features';
   const isReplay = section === '历史回放';
 
   useEffect(() => () => { createRequest.current?.abort(); }, []);
-  useEffect(() => { setRange({}); setDate(''); setActionError(''); }, [modelId, id]);
+  useEffect(() => { setRange({}); setDate(''); setActionError(''); setFeatureKey(isStatic ? 'close' : 'momentum_20d'); }, [modelId, id, isStatic]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,7 +64,12 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         ]);
         if (signal.aborted) return;
         if (!isRecord(status) || typeof status.ready !== 'boolean') throw new Error('Invalid stream status');
-        const validModels = available.flatMap(item => modelFrom(item) || []);
+        const apiModels = available.flatMap(item => modelFrom(item) || []);
+        const staticModels: Model[] = STATIC_MODELS.map(item => ({
+          model_id: item.model_id, asset_id: `${item.asset_id}（静态）`,
+          feature_version: item.feature_version, feature_names: item.feature_names,
+        }));
+        const validModels = [...staticModels, ...apiModels];
         const validSessions = list.flatMap(item => sessionFrom(item) || []);
         setModels(validModels);
         setReady(status.ready === true);
@@ -72,7 +82,17 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         setModelId(current => validModels.some(item => item.model_id === current) ? current : (validModels.find(item => item.asset_id === '沪深300') || validModels[0])?.model_id || '');
         setError('');
       } catch {
-        if (!signal.aborted && revision === sessionRevision.current) { setModels([]); setReady(false); setSessions([]); setError('回放服务暂时无法连接'); }
+        if (!signal.aborted && revision === sessionRevision.current) {
+          const staticModels: Model[] = STATIC_MODELS.map(item => ({
+            model_id: item.model_id, asset_id: `${item.asset_id}（静态）`,
+            feature_version: item.feature_version, feature_names: item.feature_names,
+          }));
+          setModels(staticModels);
+          setReady(false);
+          setSessions([]);
+          setModelId(current => staticModels.some(item => item.model_id === current) ? current : staticModels[0]?.model_id || '');
+          setError('回放服务暂时无法连接，已切换至静态模型');
+        }
       } finally {
         if (!signal.aborted) timer = setTimeout(refresh, 5000);
       }
@@ -84,9 +104,20 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   useEffect(() => {
     if (!modelId || !models.some(item => item.model_id === modelId)) return;
     saveStored(modelKey, modelId);
+    setStaticSnapshot(undefined);
+    if (staticModel) {
+      setId('');
+      setStaticBusy(true);
+      const controller = new AbortController();
+      loadStaticModel(staticModel, controller.signal)
+        .then(data => { setStaticSnapshot({ sessionId: data.modelId, rows: data.rows, observations: data.observations }); })
+        .catch(() => { setActionError('静态模型数据加载失败'); })
+        .finally(() => { setStaticBusy(false); });
+      return () => { controller.abort(); };
+    }
     setId(current => sessions.some(item => item.session_id === current && item.model_id === modelId)
       ? current : sessions.find(item => item.model_id === modelId)?.session_id || '');
-  }, [modelId, sessions, models]);
+  }, [modelId, sessions, models, staticModel]);
 
   useEffect(() => {
     saveStored(sessionKey, id);
@@ -146,13 +177,16 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     return () => { controller.abort(); clearTimeout(retry); clearInterval(fallback); if (socket) { socket.onclose = null; socket.close(); } };
   }, [id, reload]);
 
-  const allRows = snapshot?.sessionId === id ? snapshot.rows : [];
-  const observations = snapshot?.sessionId === id ? snapshot.observations : [];
-  const from = range.from ?? session?.start_date ?? model?.replay_start ?? '';
-  const to = range.to ?? session?.end_date ?? model?.replay_end ?? '';
+  const activeSnapshot = isStatic ? staticSnapshot : (snapshot?.sessionId === id ? snapshot : undefined);
+  const allRows = activeSnapshot?.rows ?? [];
+  const observations = activeSnapshot?.observations ?? [];
+  const dataStart = allRows[0]?.business_date ?? '';
+  const dataEnd = allRows.at(-1)?.business_date ?? '';
+  const from = range.from ?? session?.start_date ?? model?.replay_start ?? dataStart;
+  const to = range.to ?? session?.end_date ?? model?.replay_end ?? dataEnd;
   const invalidRange = Boolean(from) !== Boolean(to) || Boolean(from && to && (!isDate(from) || !isDate(to) || from > to || (model?.replay_start && from < model.replay_start) || (model?.replay_end && to > model.replay_end)));
-  const rows = invalidRange || !model || !session ? [] : allRows.filter(row => (!from || row.business_date >= from) && (!to || row.business_date <= to));
-  const featureRows = invalidRange || !model || !session ? [] : observations.filter(row => (!from || row.business_date >= from) && (!to || row.business_date <= to));
+  const rows = invalidRange || !model || (!session && !isStatic) ? [] : allRows.filter(row => (!from || row.business_date >= from) && (!to || row.business_date <= to));
+  const featureRows = invalidRange || !model || (!session && !isStatic) ? [] : observations.filter(row => (!from || row.business_date >= from) && (!to || row.business_date <= to));
   const featureMap = useMemo(() => new Map(observations.map(row => [row.business_date, row.features])), [observations]);
   const featureKeys = [...new Set(featureRows.flatMap(row => Object.keys(row.features).filter(key => isFiniteNumber(row.features[key]))))];
   const selectedKey = featureKeys.includes(featureKey) ? featureKey : featureKeys[0] || '';
@@ -205,13 +239,14 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         {(isReplay || isResearch) && <><Field label="开始日期"><Input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
           <Field label="结束日期"><Input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></>}
       </div>
-      {isReplay && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
+      {isReplay && !isStatic && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
         title={!ready ? '回放服务尚未就绪' : running ? '已有回放任务正在执行' : undefined} onClick={() => { void create(); }}>启动回放</Button>}
+      {isReplay && isStatic && <Badge tone="green">静态数据</Badge>}
     </div>}
     {invalidRange && (isReplay || isResearch) && <p role="alert" className="research-error">请选择模型可回放范围内的完整日期区间。</p>}
     {visibleError && <div className="research-error" role="alert"><span>{visibleError}</span><Button variant="ghost" icon="refresh" onClick={() => { setActionError(''); setReload(value => value + 1); }}>重试</Button></div>}
 
-    {isReplay && session && <div className="replay-session-status" role="status">
+    {isReplay && session && !isStatic && <div className="replay-session-status" role="status">
       <Badge tone={session.status === 'FAILED' ? 'red' : session.status === 'COMPLETED' ? 'green' : 'amber'} dot>{statusTitle(session.status)}</Badge>
       {isFiniteNumber(session.result_count) && isFiniteNumber(session.expected_results) && <span>已回放 <strong>{session.result_count} / {session.expected_results}</strong> 个交易日</span>}
       {isFiniteNumber(session.warmup_count) && isFiniteNumber(session.warmup_required) && session.warmup_count < session.warmup_required && <span>预热 {session.warmup_count} / {session.warmup_required}</span>}

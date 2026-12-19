@@ -33,10 +33,38 @@
 .dashboard-chart-title { display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: 7px; margin-bottom: 5px; }
 .dashboard-chart-title .chart-legend { margin: 0; gap: 12px; flex-wrap: wrap; }
 .dashboard-state > time { font-size: 11px; color: #71818e; }
-.dashboard-state .current-state { font-size: 22px; margin: 5px 0 9px; }
-.dashboard-state .state-confidence strong { font-size: 19px; }
-.dashboard-state .state-timeline { margin: 11px 0 11px; }
-.dashboard-state .state-timeline span { height: 13px; }
+.dashboard-state .state-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dashboard-state .state-asof { font-size: 10px; color: #9aa6b2; }
+.dashboard-state .state-live { font-size: 10px; font-weight: 600; color: #fff; background: #3b82f6; padding: 1px 5px; border-radius: 3px; }
+.dashboard-state .current-state { font-size: 20px; margin: 5px 0 9px; display: flex; align-items: baseline; gap: 8px; }
+.dashboard-state .current-state small { font-size: 13px; font-weight: 600; color: #4d5d6b; }
+.dashboard-state .current-state-bull { color: #16a34a; }
+.dashboard-state .current-state-bull small { color: #16a34a; }
+.dashboard-state .current-state-bear { color: #dc2626; }
+.dashboard-state .current-state-bear small { color: #dc2626; }
+.dashboard-state .current-state-neutral { color: #ca8a04; }
+.dashboard-state .current-state-neutral small { color: #ca8a04; }
+.dashboard-state .state-distribution { margin: 0 0 10px; }
+.dashboard-state .state-distribution-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #4d5d6b; }
+.dashboard-state .state-distribution-row strong { font-size: 13px; font-weight: 600; color: #27343f; }
+.dashboard-state .state-label { display: inline-block; min-width: 52px; padding: 1px 5px; border-radius: 3px; text-align: center; font-size: 10px; font-weight: 600; color: #fff; }
+.dashboard-state .state-label.state-bull { background: #22c55e; }
+.dashboard-state .state-label.state-neutral { background: #eab308; }
+.dashboard-state .state-label.state-bear { background: #ef4444; }
+.dashboard-state .state-distribution-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 5px 0 6px; background: #e8ecf0; }
+.dashboard-state .state-distribution-bar > i { display: block; height: 100%; transition: width .25s ease; }
+.dashboard-state .state-distribution-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.dashboard-state .state-legend-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #4d5d6b; }
+.dashboard-state .state-legend-item.is-max { color: #27343f; font-weight: 600; }
+.dashboard-state .state-legend-item .state-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.dashboard-state .state-legend-item .state-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-state .state-spark { margin: 8px 0 10px; height: 48px; }
+.dashboard-state .state-spark .sparkline { display: block; width: 100%; height: 100%; }
+.dashboard-state .state-timeline { margin: 11px 0 11px; display: flex; gap: 1px; }
+.dashboard-state .state-timeline span { height: 13px; flex: 1; min-width: 2px; }
+.dashboard-state .state-tick-bull { background: #22c55e; }
+.dashboard-state .state-tick-neutral { background: #eab308; }
+.dashboard-state .state-tick-bear { background: #ef4444; }
 .dashboard-state .text-link { font-size: 12px; }
 .dashboard-inline-link { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #4d5d6b; white-space: nowrap; }
 .dashboard-inline-link:hover { color: var(--accent); }

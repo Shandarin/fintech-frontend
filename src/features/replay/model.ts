@@ -7,6 +7,7 @@ const statusNames: Record<string, string> = {
 export const featureLabels: Record<string, string> = {
   return_1d: '单日对数收益率', momentum_5d: '5 日动量', momentum_20d: '近 20 个交易日涨跌幅',
   volatility_20d: '20 日年化波动率', ma_deviation_20d: '20 日均线偏离', drawdown_60d: '60 日回撤',
+  close: '收盘价',
 };
 export type Session = {
   start_date: string; end_date: string; session_id: string; model_id: string; status: string;
@@ -49,11 +50,14 @@ export function predictionFrom(value: unknown): Prediction | undefined {
       !isFiniteNumber(value.state_id) || !Number.isInteger(value.state_id) || value.state_id < 0) return undefined;
   const close = numericText(value.close);
   if (close === undefined) return undefined;
+  const probs = Array.isArray(value.probabilities)
+    ? value.probabilities
+    : [value.probability_0, value.probability_1, value.probability_2];
   return {
     business_date: value.business_date, close, state_id: value.state_id, state_name: value.state_name,
     // Preserve vector indices when an individual probability is missing or invalid.
-    probabilities: Array.isArray(value.probabilities) ? value.probabilities.map(item =>
-      isFiniteNumber(item) && item >= 0 && item <= 1 ? item : null) : [],
+    probabilities: probs.map(item =>
+      isFiniteNumber(item) && item >= 0 && item <= 1 ? item : null),
   };
 }
 export function observationFrom(value: unknown): Observation | undefined {

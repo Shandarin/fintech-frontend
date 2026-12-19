@@ -6,8 +6,9 @@ import {readMarketToken,marketAccessPlugin,authorizeMarketProxy,guardMarketSocke
 const proxy = (token: string, target: string) => {
   const websocketTarget = target.replace(/^http/, 'ws');
   return {
-    '/market-ws/': { target: websocketTarget, ws: true, configure:guardMarketSocket, rewrite: (path: string) => path.replace(/^\/market-ws\//, '/ws/') },
-    '/market-api/': { configure: (upstream:any) => authorizeMarketProxy(upstream,token), target, rewrite: (path: string) => path.replace(/^\/market-api\//, '/api/') },
+    '/market-ws/': { target: websocketTarget, ws: true, configure: guardMarketSocket, rewrite: (path: string) => path.replace(/^\/market-ws\//, '/ws/') },
+    '/market-api/': { configure: (upstream: any) => authorizeMarketProxy(upstream, token), target, rewrite: (path: string) => path.replace(/^\/market-api\//, '/api/') },
+    '/today-api/': { target: 'http://127.0.0.1:8085', rewrite: (path: string) => path.replace(/^\/today-api\//, '/') },
     '/api/': { target },
     '/ws/': { target: websocketTarget, ws: true },
   };

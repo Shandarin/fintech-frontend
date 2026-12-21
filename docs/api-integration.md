@@ -41,7 +41,7 @@
 ## 回放与状态热力图
 
 1. `GET /api/v1/models`、`GET /api/v1/stream/status` 和 `GET /api/v1/stream/sessions` 提供模型、服务就绪状态与会话列表。
-2. 在“历史回放”选择在线模型。启动时向 `POST /api/v1/stream/sessions` 提交 `model_id`、`rate` 和可选日期范围 `from`、`to`。默认速率为 5 条/秒，可选 1、5、20、100、500、1000。发送上限不代表实际吞吐能力。
+2. 在“历史回放”选择在线模型。启动时向 `POST /api/v1/stream/sessions` 提交 `model_id`、`rate` 和可选日期范围 `from`、`to`。默认速率为 5 条/秒，可选 1、5、20、100、500、1000、5000、20000、200000。发送上限不代表实际吞吐能力。
 3. `GET /api/v1/regimes` 和 `GET /api/v1/features` 以 `session_id`、`cursor` 分页。活跃会话连接 `/ws/v1/regimes?session_id=…`。已结束的会话只读取历史。
 4. `snapshot` 给出当前快照，`session_update` 更新进度，`heartbeat` 用于保活。前端按 `event_id` 去重 `regime_update`，校验 `item` 所属会话、模型和日期，并合并同一事件的 `features.features`。断线、特征缺失或结果计数存在缺口时，按已核对的游标向 REST 补查。
 5. 在 [状态热力图](http://localhost:3000/#/regimes?tab=states) 选择已完成回放的一格。点击“查看回放”可跳转到对应模型、会话和交易日。自然日模式中只将无观测的周末标为周末休市。工作日没有记录时不推断节假日，超出会话区间显示未覆盖。
@@ -82,3 +82,7 @@ query Workspace($sessionId: ID!, $date: String!) {
 - 成功空响应不补入金融记录。缺失观测值、概率和特征保留缺失，切换资产或会话会中止过期请求。
 - 比赛回放与最新行情推断按实际日期分别展示。商品、全球权益的低、中、高动量标签在界面上分别显示为熊市、震荡、牛市。API、快照导出和静态归档保留模型原始名称。
 - 工具 → API 访问由使用者明确发起请求，发送非 GET 方法前显示确认。旧测试夹具位于 `tests/fixtures/`，不参与生产页面取数。
+
+### 涨幅异常观察
+
+新版沪深 300 和国债的回放记录与当日接口可附带 `warning`。按训练期分位数校准，`score` 为阈值倍数，`active` 表示当日达到阈值，`event` 表示本次首次触发。冷却期以交易观测为单位，连续超阈不重复提醒。价格的 `change` 是涨幅小数，收益率的 `change` 为下降基点。历史回放只展示这些观察，不发送个人实盘通知。旧记录没有该字段时页面不作推断。

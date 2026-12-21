@@ -45,7 +45,24 @@ export type Model = {
   model_id: string; asset_id: string; training_end?: string; replay_start?: string; replay_end?: string;
   feature_names: string[]; feature_version?: string; state_names?: string[];
 };
-export type Prediction = { state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
+export type RallyWatch = {
+  version: string; metric: 'close' | 'yield'; window: number; change: number;
+  score: number; active: boolean; event: boolean; cooldown: number;
+};
+
+export function rallyWatch(value: unknown): RallyWatch | undefined {
+  if (!isRecord(value) || value.version !== 'rally-reversal-v1' ||
+      (value.metric !== 'close' && value.metric !== 'yield') ||
+      !isFiniteNumber(value.window) || ![5, 20, 120].includes(value.window) ||
+      !isFiniteNumber(value.score) || !isFiniteNumber(value.change) ||
+      !isFiniteNumber(value.cooldown) || !Number.isInteger(value.cooldown) || value.cooldown < 0 ||
+      typeof value.active !== 'boolean' || value.active !== (value.score >= 1) ||
+      typeof value.event !== 'boolean' || (value.event && !value.active)) return undefined;
+  return { version: value.version, metric: value.metric, window: value.window,
+    change: value.change, score: value.score, active: value.active, event: value.event, cooldown: value.cooldown };
+}
+
+export type Prediction = { warning?: RallyWatch; state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
 export type Observation = { business_date: string; features: Record<string, number> };
 export type Snapshot = { sessionId: string; rows: Prediction[]; observations: Observation[] };
 // A price level is not a return. New model features default to the API's own units.
@@ -92,7 +109,9 @@ export function predictionFrom(value: unknown): Prediction | undefined {
   const probs = Array.isArray(value.probabilities)
     ? value.probabilities
     : [value.probability_0, value.probability_1, value.probability_2];
+  const warning = rallyWatch(value.warning);
   return {
+    ...(warning ? { warning } : {}),
     business_date: value.business_date, close, state_id: value.state_id, state_name: value.state_name,
     // Preserve vector indices when an individual probability is missing or invalid.
     probabilities: probs.map(item =>

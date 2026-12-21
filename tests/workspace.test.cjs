@@ -135,3 +135,13 @@ test('overview requests a date range, sparse history falls back and exports have
     assert(!requests[1].has('from') && !requests[2].has('from'));
   } finally { global.fetch = previous; }
 });
+
+test('rally observations distinguish a crossing from ongoing pressure and absent history', () => {
+  const {rallyWatch, predictionFrom} = require('../.test-build/src/features/replay/model.js');
+  const observation={version:'rally-reversal-v1',window:5,metric:'yield',active:true,event:true,cooldown:30,change:9,score:1.2};
+  const state={business_date:'2026-04-29',close:'2',state_id:2,state_name:'牛市',warning:observation};
+  assert.deepEqual(predictionFrom(state).warning,observation);
+  assert.equal(rallyWatch({...observation,event:false}).event,false);
+  for (const value of [null,{...observation,score:0},{...observation,metric:'price'},{...observation,change:NaN}])
+    assert.equal(predictionFrom({...state,warning:value}).warning,undefined);
+});

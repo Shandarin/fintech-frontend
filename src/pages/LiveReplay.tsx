@@ -26,6 +26,28 @@ function clearReplayLink() {
 }
 
 const stateColors = STATE_COLORS;
+function RallyHistory({rows, onSelect}: {rows: Snapshot['rows']; onSelect: (date: string) => void}) {
+  const events = rows.filter(row => row.warning?.event);
+  const last = rows.at(-1)?.warning;
+  if (!last) return null;
+  return <Card title="涨幅异常观察" action={<Info label="异常观察口径">
+    根据训练期分布观察 5、20、120 个交易日的变动。强度达到 1 倍阈值时触发一次，连续超阈不重复提醒，冷却 {last.cooldown} 个交易日。该信号只表示近期涨幅异常，不能据此判断熊市或未来下跌概率。
+  </Info>}>
+    {events.length === 0 ? <div className="card-inner">本区间无新增观察信号</div> :
+      <div className="table-scroll"><Table className="data-table"><thead><tr>
+        <th>首次触发日</th><th>观察期</th><th className="numeric">{last.metric === 'yield' ? '收益率下降' : '涨幅'}</th><th className="numeric">阈值倍数</th>
+      </tr></thead><tbody>{events.slice().reverse().map(row => {
+        const watch = row.warning!;
+        return <tr key={row.business_date} data-watch={row.business_date}>
+          <td><button className="text-link" type="button" onClick={()=>onSelect(row.business_date)}>{row.business_date}</button></td>
+          <td>{watch.window} 个交易日</td>
+          <td className="numeric" title={String(watch.change)}>{watch.metric === 'yield' ? watch.change.toFixed(2)+' bp' : (100*watch.change).toFixed(2)+'%'}</td>
+          <td className="numeric" title={String(watch.score)}>{watch.score.toFixed(2)} ×</td>
+        </tr>;
+      })}</tbody></Table></div>}
+  </Card>;
+}
+
 export default function LiveReplay({ section }: { section: string }): React.ReactElement {
   const [link, setLink] = useState(readReplayLink);
   const [id, setId] = useState(() => link.session || (link.asset ? '' : loadStored(sessionKey)));
@@ -233,7 +255,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           <Field label="结束日期"><Input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></>}
         {isReplay && !isStatic && <Field label="回放速率" hint="每秒发送观测数的上限，实际速度还受计算和落库影响。">
           <NativeSelect value={rate} disabled={busy} onChange={event => setRate(Number(event.target.value))}>
-            {[1, 5, 20, 100, 500, 1000].map(n => <option key={n} value={n}>{n} 条/秒</option>)}
+            {[1, 5, 20, 100, 500, 1000, 5000, 20000, 200000].map(n => <option key={n} value={n}>{n} 条/秒</option>)}
           </NativeSelect>
         </Field>}
       </div>
@@ -272,6 +294,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         {streak !== undefined && <Stat label="连续交易日" value={streak}/>}
         <Stat label="区间状态切换" value={Math.max(0, changes.length - 1)}/>
       </div>
+      <RallyHistory rows={rows} onSelect={setDate}/>
       <div className="two-col research-columns">
         {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{regimeName(row.state_name)}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>

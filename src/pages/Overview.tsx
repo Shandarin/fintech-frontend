@@ -282,6 +282,10 @@ export default function Overview(): React.ReactElement {
                 </div>}
                 {values.length > 1 && <div className="state-spark" aria-label={`最近${REGIME_TIMELINE_DAYS}个观测日走势`}><Sparkline values={values} positive={tone === 'bull'} height={48}/></div>}
                 {recent.length > 0 && <div className="state-timeline" aria-label={`近${REGIME_TIMELINE_DAYS}日历史状态变化`}>{recent.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${regimeName(row.state_name)}`} className={`state-tick state-tick-${stateTone(row.state_name)}`}/>)}</div>}
+                {latest.warning?.active && <div className="regime-cutoffs">
+                  <span>{latest.warning.event ? '涨幅异常观察' : '涨幅仍处高位'} · {latest.warning.window} 日</span>
+                  <span>阈值 {latest.warning.score.toFixed(2)} 倍</span>
+                </div>}
                 <a className="text-link" href={`#/regimes?${replayQuery.toString()}`}>查看回放<Icon name="arrow" size={16}/></a>
               </div>
             </DashboardWidget>;

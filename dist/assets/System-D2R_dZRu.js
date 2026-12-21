@@ -1,0 +1,1 @@
+import{U as s,q as t,P as e,F as n}from"./index-DYBq-GVI.js";function o(){const a=s();return t.jsx(e,{title:"服务状态",actions:t.jsx(n,{onClick:()=>a.navigate("api"),children:"API 访问"})})}export{o as default};

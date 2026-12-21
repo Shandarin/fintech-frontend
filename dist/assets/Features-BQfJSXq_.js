@@ -1,0 +1,1 @@
+import{U as t,q as e,P as a,F as i}from"./index-DYBq-GVI.js";import{L as n}from"./LiveReplay-DzgAOc7h.js";function c(){const{navigate:s}=t();return e.jsxs(e.Fragment,{children:[e.jsx(a,{title:"市场研究",actions:e.jsx(i,{icon:"play",onClick:()=>s("regimes"),children:"市场回放"})}),e.jsx(n,{section:"features"})]})}export{c as default};

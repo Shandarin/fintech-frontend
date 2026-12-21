@@ -3607,6 +3607,39 @@
           }
         }
       },
+      "RallyWatch": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "window": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "change": {
+            "type": "number",
+            "format": "double"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "event": {
+            "type": "boolean"
+          },
+          "cooldown": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Regime": {
         "type": "object",
         "properties": {
@@ -3660,6 +3693,10 @@
           "processed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "warning": {
+            "$ref": "#/components/schemas/RallyWatch",
+            "description": "Optional training-calibrated rally observation. A score of one is the trigger threshold."
           }
         }
       },

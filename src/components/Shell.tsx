@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import AccountPanel from './AccountPanel';
 import { Menu } from '@base-ui/react/menu';
 import notices from '../../THIRD_PARTY_NOTICES.md?raw';
 import { useApp } from '../state/AppContext';
@@ -92,7 +93,7 @@ function CommandSearch({ onClose }: { onClose: () => void }) {
 export function Shell({ children }: { children: React.ReactNode }) {
   const app = useApp();
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [overlay, setOverlay] = useState<'search' | 'navigation' | 'notices' | null>(null);
+  const [overlay, setOverlay] = useState<'search' | 'navigation' | 'account' | 'notices' | null>(null);
   const [financialTab, setFinancialTab] = useState(showingFinancials);
   const current = app.route === 'data' && financialTab ? reportHref : `#/${app.route}`;
   const currentName = primaryLinks.find(n => n.href === current)?.name || NAV.find(n => n.route === app.route)?.name;
@@ -143,6 +144,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Icon name="search" size={15}/><span>搜索资产与功能</span><kbd>{shortcut}</kbd>
         </button>
         <div className="workbench-actions">
+          <button className="workbench-user" type="button" aria-haspopup="dialog" aria-label={app.user ? '当前账号 ' + app.user.username : '账号登录'} onClick={() => setOverlay('account')}>
+            <Icon name="user" size={15}/><span>{app.user?.username ?? '登录'}</span>
+          </button>
           <a className="workbench-settings" href="#/settings" aria-label="显示设置" title="显示设置" aria-current={app.route === 'settings' ? 'page' : undefined}>
             <Icon name="settings" size={16}/>
           </a>
@@ -197,6 +201,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         )}</div>)}
       </nav>
     </Modal>}
+    {overlay === 'account' && <AccountPanel onClose={closeMenus}/>}
     {overlay === 'search' && <CommandSearch onClose={closeMenus}/>}
     {overlay === 'notices' && <Modal title="第三方声明" onClose={closeMenus}>
       <div className="license-credit"><strong>Highcharts Stock</strong><span>Highsoft AS</span><a href="https://www.highcharts.com/products/stock/" target="_blank" rel="noreferrer">产品与许可<Icon name="external" size={14}/></a></div>

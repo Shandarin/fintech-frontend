@@ -6,7 +6,8 @@ import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { downloadFile } from '../lib/files';
 import { pages } from '../services/pagedApi';
-import { latestReplay, regimeName, regimeProbability, modelFrom, ordered, predictionFrom, regimeCard, sessionFrom, todayFrom, type ReplayHistory, type TodayPrediction } from '../features/replay/model';
+import { REGIME_WIDGET_ASSETS, loadReplays } from '../features/replay/heatmap';
+import { regimeName, regimeProbability, regimeCard, todayFrom, type ReplayHistory, type TodayPrediction } from '../features/replay/model';
 import { isFiniteNumber } from '../lib/validation';
 import { requestJson } from '../services/httpClient';
 import { DocDetail } from '../features/documents/Documents';
@@ -26,12 +27,6 @@ type Price = { business_date: string; value: string; daily_return: number | null
 const priceSources = new Map([['intraday', '分时行情'], ['daily_close', '日线收盘'], ['yield_curve', '收益率曲线']]);
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
 const validPrice = (row: Price) => row && typeof row.business_date === 'string' && hasQuoteValue(row);
-const REGIME_WIDGET_ASSETS: Record<string, string> = {
-  'regime-a-share': '沪深300',
-  'regime-bond': '中国10年国债收益率',
-  'regime-commodity': 'COMEX黄金期货',
-  'regime-global': '标普500',
-};
 const REGIME_WIDGET_IDS = Object.keys(REGIME_WIDGET_ASSETS);
 const REGIME_BULL_COLOR = '#22c55e';
 const REGIME_NEUTRAL_COLOR = '#eab308';
@@ -115,27 +110,9 @@ export default function Overview(): React.ReactElement {
         if (!signal.aborted) setQuotes(previous => ({ ...previous, [name]: rows }));
       }).catch(() => fail(name)));
     }
-    async function loadHistory(): Promise<void> {
-      const [catalog, records] = await Promise.all([
-        pages<unknown>('api/v1/models', signal),
-        pages<unknown>('api/v1/stream/sessions', signal),
-      ]);
-      const models = catalog.flatMap(row => modelFrom(row) ?? []);
-      const sessions = records.flatMap(row => sessionFrom(row) ?? []);
-      await Promise.all(activeRegimeWidgets.map(async widgetId => {
-        const assetId = REGIME_WIDGET_ASSETS[widgetId];
-        const selected = latestReplay(models, sessions, assetId);
-        if (!selected) return;
-        try {
-          const raw = await pages<unknown>('api/v1/regimes', signal, { session_id: selected.session.session_id });
-          const rows = ordered(raw.flatMap(row => predictionFrom(row) ?? []));
-          if (rows.length && !signal.aborted) {
-            setHistoryByAsset(previous => ({ ...previous, [assetId]: { ...selected, rows } }));
-          }
-        } catch { fail(assetId + '回放'); }
-      }));
-    }
-    if (wantHistory) tasks.push(loadHistory().catch(() => fail('市场状态')));
+    if (wantHistory) tasks.push(loadReplays(activeRegimeWidgets.map(id => REGIME_WIDGET_ASSETS[id]), signal,
+      history => setHistoryByAsset(previous => ({ ...previous, [history.model.asset_id]: history })), fail)
+      .catch(() => fail('市场状态')));
     if (wantDocuments) tasks.push(requestJson('/market-api/v1', 'documents?' + new URLSearchParams({ dataset: 'main', limit: '6', cursor: '' }), { signal: controller.signal }).then(response => {
       const body = response.body as { items?: Document[] };
       if (response.status !== 200 || !Array.isArray(body?.items)) throw new Error('资讯读取失败');
@@ -309,6 +286,7 @@ export default function Overview(): React.ReactElement {
         <Info label="市场状态数据说明">比赛回放显示各资产最后一个已回放交易日的模型判断。最新行情推断仅更新 A 股指数与国债收益率，沿用已冻结的指标和语料。商品与全球权益仍显示比赛回放。</Info>
       </div>}
       <div className="head-actions">
+        <a className="text-link" href="#/regimes?tab=states">状态热力图</a>
         {hasData && <Button icon="download" onClick={exportReport}>导出快照</Button>}
         <Button variant={editing ? 'primary' : 'neutral'} icon={editing ? 'check' : 'edit'} onClick={() => setEditing(value => !value)} aria-expanded={editing} aria-controls="dashboard-editor">{editing ? '完成编辑' : '自定义看板'}</Button>
       </div>

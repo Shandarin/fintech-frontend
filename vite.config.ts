@@ -10,6 +10,7 @@ const proxy = (token: string, target: string) => {
     '/market-api/': { configure: (upstream: any) => authorizeMarketProxy(upstream, token), target, rewrite: (path: string) => path.replace(/^\/market-api\//, '/api/') },
     '/today-api/': { target: 'http://127.0.0.1:8085', rewrite: (path: string) => path.replace(/^\/today-api\//, '/') },
     '/api/': { target },
+    '/graphql': { target },
     '/ws/': { target: websocketTarget, ws: true },
   };
 };

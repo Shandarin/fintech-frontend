@@ -1,6 +1,34 @@
-# Proposed subset for the current mock. A real GraphQL service remains to be built.
-enum Regime { bull range bear }
-type AssetSummary { id: ID!, name: String!, symbol: String! }
-type StateSummary { assetId: ID!, regime: Regime!, confidence: Float! }
-type WorkspaceSnapshot { assets: [AssetSummary!]!, states: [StateSummary!]!, unreadAlertCount: Int! }
-type Query { workspace: WorkspaceSnapshot! }
+"""A replay trading date, independent of live market estimates."""
+type Query {
+  workspace(sessionId: ID!, date: String!): Workspace!
+}
+type Workspace {
+  sessionId: ID!
+  date: String!
+  regime: Regime
+  features: [Feature!]
+  market: Market
+  """Null without monitoring:read. Never includes another user's alerts."""
+  unreadAlertCount: Int
+}
+type Regime {
+  eventId: ID!
+  assetId: ID!
+  modelId: ID!
+  stateId: Int!
+  stateName: String!
+  close: String!
+  probabilities: [Float!]!
+  featureVersion: String!
+  processedAt: String!
+}
+type Feature { name: String!, value: Float }
+"""Matched main-dataset observation, with value preserved as a decimal string."""
+type Market {
+  assetId: ID!
+  metric: String!
+  value: String!
+  recordId: ID!
+  sourceId: ID!
+  sourceLocator: String!
+}

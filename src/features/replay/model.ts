@@ -24,6 +24,17 @@ export function regimeProbability(value: number, decimals: 1 | 2 = 1): string {
 export const featureLabels: Record<string, string> = {
   return_1d: '单日对数收益率', momentum_5d: '5 日动量', momentum_20d: '近 20 个交易日涨跌幅',
   volatility_20d: '20 日年化波动率', ma_deviation_20d: '20 日均线偏离', drawdown_60d: '60 日回撤',
+  momentum_20d_csi500: '中证 500 · 20 日动量', volatility_20d_csi500: '中证 500 · 20 日年化波动率',
+  momentum_20d_chinext: '创业板 · 20 日动量', reversal_5d: '5 日反转', new_high_20d: '是否创 20 日新高',
+  spread_20d: '中证 500 与沪深 300 的 20 日动量差', corr_60d: '60 日相关性', corr_eigen_share_60d: '60 日相关矩阵首特征值占比',
+  vix: '波动率指数 VIX', breadth_x12: '指标 X12', breadth_x13: '指标 X13',
+  cpi_yoy: 'CPI 同比', ppi_yoy: 'PPI 同比', m1_yoy: 'M1 同比', m2_yoy: 'M2 同比',
+  sentiment_score: '舆情得分', sentiment_volume: '舆情量', sentiment_volume_anomaly: '舆情量异常度',
+  yield_change_1d: '10 年期收益率单日下降值', yield_momentum_5d: '10 年期收益率 5 日下降值',
+  yield_momentum_20d: '10 年期收益率 20 日下降值', yield_volatility_20d: '收益率变动 20 日年化波动率',
+  yield_ma_deviation_20d: '20 日均值减当前收益率', yield_drawdown_60d: '60 日最高收益率减当前值',
+  slope_10y_1y: '10 年与 1 年期利差', slope_30y_10y: '30 年与 10 年期利差',
+  yield_momentum_20d_5y: '5 年期收益率 20 日下降值', yield_momentum_20d_30y: '30 年期收益率 20 日下降值',
   close: '收盘价',
 };
 export type Session = {
@@ -38,8 +49,16 @@ export type Prediction = { state_id: number; business_date: string; close: strin
 export type Observation = { business_date: string; features: Record<string, number> };
 export type Snapshot = { sessionId: string; rows: Prediction[]; observations: Observation[] };
 // A price level is not a return. New model features default to the API's own units.
-export const isPercentFeature = (key: string) => key !== 'close' && Object.hasOwn(featureLabels, key);
-export const featureTitle = (key: string) => Object.hasOwn(featureLabels, key) ? featureLabels[key] : key;
+const ratioFeatures = new Set(['return_1d', 'momentum_5d', 'momentum_20d', 'volatility_20d', 'ma_deviation_20d', 'drawdown_60d',
+  'momentum_20d_csi500', 'volatility_20d_csi500', 'momentum_20d_chinext', 'reversal_5d', 'spread_20d']);
+export const isPercentFeature = (key: string) => ratioFeatures.has(key);
+export const featureTitle = (key: string) => {
+  if (Object.hasOwn(featureLabels, key)) return featureLabels[key];
+  // Older multi-market models prefix common price features with the exact instrument ID.
+  const suffix = ['return_1d','momentum_5d','momentum_20d','volatility_20d','ma_deviation_20d','drawdown_60d']
+    .find(name => key.endsWith('_' + name));
+  return suffix ? key.slice(0, -suffix.length - 1) + ' · ' + featureLabels[suffix] : key;
+};
 export const statusTitle = (key: string) => Object.hasOwn(statusNames, key) ? statusNames[key] : key;
 export function modelFrom(value: unknown): Model | undefined {
   if (!isRecord(value) || !isText(value.model_id) || !isText(value.asset_id)) return undefined;

@@ -1,11 +1,9 @@
 import { Input } from './ui/input';
 import { NativeSelect } from './ui/native-select';
 import { Table } from './ui/table';
-import React,{useEffect,useRef,useState} from 'react';
-import Highcharts from 'highcharts/highstock.js';
-import {PRIMARY_SERIES_COLOR} from '../styles/palette';
+import React,{useEffect,useState} from 'react';
 import {Button,IconButton,Field,Modal,Info} from './ui';
-import {instrumentName,issueText,priceFields,matchInstrumentCode,marketRequest,watchlistReturn,type IntradayResponse,type SearchResponse,type QuoteView,type Intraday} from '../services/realtimeMarket';
+import {instrumentName,issueText,priceFields,matchInstrumentCode,marketRequest,watchlistReturn,type IntradayResponse,type SearchResponse,type QuoteView} from '../services/realtimeMarket';
 import {signedPercent} from '../lib/format';
 import {RetryNotice} from './RequestStatus';
 import type {RealtimeMarket} from '../state/useRealtimeMarket';
@@ -107,24 +105,7 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
     {!market.watch.length && <p className="realtime-empty">点击右上角 ＋ 添加自选。</p>}
   </div>;
 }
-function MinuteChart({data}:{data:Intraday}) {
-  const host=useRef<HTMLDivElement>(null);
-  const [point,setPoint]=useState(data.points.at(-1));
-  useEffect(()=>{
-    setPoint(data.points.at(-1));if(!host.current)return;
-    const chart=Highcharts.chart(host.current,{
-      chart:{height:300,animation:false},title:{text:undefined},credits:{enabled:false},legend:{enabled:false},
-      time:{timezone:data.timezone},xAxis:{type:'datetime',dateTimeLabelFormats:{hour:'%H:%M',minute:'%H:%M'}},
-      yAxis:{title:{text:data.currency},plotLines:data.previous_close?[{value:Number(data.previous_close),color:'#89949d',width:1,dashStyle:'Dash',label:{text:'昨收 '+data.previous_close}}]:[]},
-      tooltip:{xDateFormat:'%Y-%m-%d %H:%M',valueSuffix:' '+data.currency},
-      plotOptions:{series:{animation:false}},
-      series:[{type:'line',name:data.price_kind==='INDEX_VALUE'?'指数值':'分钟价格',data:data.points.map(p=>[Date.parse(p.time),Number(p.price)]),color:PRIMARY_SERIES_COLOR,lineWidth:2,marker:{enabled:false},point:{events:{click(){setPoint(data.points.find(p=>Date.parse(p.time)===this.x));}}}}],
-    });return ()=>chart.destroy();
-  },[data]);
-  return <><div ref={host} role="img" aria-label={`${instrumentName(data.instrument_id)} ${data.trading_date} 分时走势图`}/>
-    <label className="field">查看分钟数据<NativeSelect value={point?.time||''} onChange={e=>setPoint(data.points.find(p=>p.time===e.target.value))}>{data.points.map(p=><option key={p.time} value={p.time}>{new Date(p.time).toLocaleTimeString('zh-CN',{timeZone:data.timezone,hour:'2-digit',minute:'2-digit'})} · {p.price} {data.currency}</option>)}</NativeSelect></label>
-  </>;
-}
+const MinuteChart = React.lazy(() => import('./MinuteChart'));
 export function IntradayWidget({market}:{market:RealtimeMarket}) {
   const result=market.intraday,data=result?.data;
   const today=data?new Intl.DateTimeFormat('en-CA',{timeZone:data.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()):'';
@@ -136,7 +117,7 @@ export function IntradayWidget({market}:{market:RealtimeMarket}) {
     {data ? <><p><strong>{data.trading_date===today?'今日':'最近来源交易日'} · {data.trading_date}</strong> · 腾讯 · {data.timezone} · {issueText(result.freshness||'UNKNOWN')}</p>
       {data.trading_date!==today && <Info label="交易日期说明">休市或来源尚未更新时显示最近来源交易日，不将旧数据标为今日行情。</Info>}
       {result.error && <p role="alert">{issueText(result.error)} · 保留最后有效曲线</p>}
-      <MinuteChart data={data}/><Info label="分时数据口径">来源分钟价格，非逐笔成交，不插值补点。分时与实时报价的来源分别标注。</Info></>
+      <React.Suspense fallback={<p role="status">正在加载分时图</p>}><MinuteChart data={data}/></React.Suspense><Info label="分时数据口径">来源分钟价格，非逐笔成交，不插值补点。分时与实时报价的来源分别标注。</Info></>
       :<p>{!market.selected?'请在实时自选中添加资产。':result?issueText(result.status)+(result.status==='UNSUPPORTED'?'：当前分时接口仅支持目录中的 A 股、港股、ETF 和指数。':''):'正在读取分时数据…'}</p>}
   </div>;
 }

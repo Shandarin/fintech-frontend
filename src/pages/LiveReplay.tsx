@@ -6,7 +6,8 @@ import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
 import { read } from '../services/replay';
 import { STATIC_MODELS, loadStaticModel } from '../services/modelOutput';
-import { ordered, regimeName, regimeProbability, modelFrom, sessionFrom, predictionFrom, observationFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
+import { watchReplay } from '../services/replayStream';
+import { regimeName, regimeProbability, modelFrom, sessionFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { percent } from '../lib/format';
@@ -18,7 +19,7 @@ const sessionKey = 'hs300-replay-session';
 const modelKey = 'market-replay-model-v2';
 function readReplayLink() {
   const query = new URLSearchParams(location.hash.split('?')[1]);
-  return { asset: query.get('asset') ?? '', model: query.get('model') ?? '', session: query.get('session') ?? '' };
+  return { date: query.get('date') ?? '', asset: query.get('asset') ?? '', model: query.get('model') ?? '', session: query.get('session') ?? '' };
 }
 function clearReplayLink() {
   if (location.hash.includes('?')) history.replaceState(history.state, '', location.hash.split('?')[0]);
@@ -42,6 +43,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const [staticSnapshot, setStaticSnapshot] = useState<Snapshot>();
   const [staticBusy, setStaticBusy] = useState(false);
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
+  const [rate, setRate] = useState(5);
   const [date, setDate] = useState('');
   const [featureKey, setFeatureKey] = useState('momentum_20d');
   const [view, setView] = useState<'chart' | 'table'>('chart');
@@ -106,7 +108,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           setError('回放服务暂时无法连接');
         }
       } finally {
-        if (!signal.aborted) timer = setTimeout(refresh, 5000);
+        if (!signal.aborted) timer = setTimeout(refresh, 15000);
       }
     }
     void refresh();
@@ -136,63 +138,25 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
 
   const selectedSessionId = session?.session_id;
   useEffect(() => {
-    setSnapshot(undefined); setDate(''); setHistoryError(undefined);
-    if (!selectedSessionId) return;
+    setSnapshot(undefined); setDate(link.session === selectedSessionId && isDate(link.date) ? link.date : ''); setHistoryError(undefined);
+    if (!session || !selectedSessionId) return;
     const id = selectedSessionId;
     saveStored(sessionKey, id);
-    const controller = new AbortController();
-    const signal = controller.signal;
-    let socket: WebSocket | undefined;
-    let retry: ReturnType<typeof setTimeout>;
-    let loading = false;
-    let pending = false;
-    async function sync() {
-      if (loading) { pending = true; return; }
-      loading = true;
-      try {
-        const [states, features, current] = await Promise.all([
-          pages<unknown>('api/v1/regimes', signal, { session_id: id }),
-          pages<unknown>('api/v1/features', signal, { session_id: id }),
-          read<unknown>('stream/sessions/' + encodeURIComponent(id), signal),
-        ]);
-        if (signal.aborted) return;
-        const updated = sessionFrom(current);
-        if (!updated || updated.session_id !== id) throw new Error('Invalid session detail');
-        setSnapshot({ sessionId: id, rows: ordered(states.flatMap(row => predictionFrom(row) || [])), observations: ordered(features.flatMap(row => observationFrom(row) || [])) });
+    return watchReplay(session, {
+      snapshot: value => { setSnapshot(value); setHistoryError(undefined); },
+      session: updated => {
         if (pendingSessions.current.has(id)) pendingSessions.current.set(id, updated);
         setSessions(old => old.map(item => item.session_id === id ? updated : item));
-        setHistoryError(undefined);
-      } catch (cause) {
-        if (!signal.aborted) {
-          setSnapshot(undefined); setHistoryError({ sessionId: id, message: '回放记录读取失败' });
-          if (isRecord(cause) && cause.status === 404) {
-            pendingSessions.current.delete(id);
-            setSessions(old => old.filter(item => item.session_id !== id));
-          }
+      },
+      failure: cause => {
+        setHistoryError({ sessionId: id, message: '回放记录读取失败' });
+        if (isRecord(cause) && cause.status === 404) {
+          pendingSessions.current.delete(id);
+          setSessions(old => old.filter(item => item.session_id !== id));
         }
-      } finally {
-        loading = false;
-        if (pending && !signal.aborted) { pending = false; void sync(); }
-      }
-    }
-    function connect() {
-      if (signal.aborted) return;
-      const url = new URL('/ws/v1/regimes', location.href);
-      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.searchParams.set('session_id', id);
-      try {
-        socket = new WebSocket(url);
-        socket.onopen = () => { void sync(); };
-        socket.onmessage = () => { void sync(); };
-        socket.onerror = () => { socket?.close(); };
-        socket.onclose = () => { if (!signal.aborted) retry = setTimeout(connect, 2000); };
-      } catch { if (!signal.aborted) retry = setTimeout(connect, 2000); }
-    }
-    void sync(); connect();
-    // REST remains authoritative, including when a notification was missed.
-    const fallback = setInterval(() => { void sync(); }, 5000);
-    return () => { controller.abort(); clearTimeout(retry); clearInterval(fallback); if (socket) { socket.onclose = null; socket.close(); } };
-  }, [selectedSessionId, reload]);
+      },
+    });
+  }, [selectedSessionId, reload, link]);
 
   const activeSnapshot = isStatic
     ? (staticSnapshot?.sessionId === modelId ? staticSnapshot : undefined)
@@ -232,7 +196,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     const requestedModel = model.model_id;
     setBusy(true); setActionError('');
     try {
-      const response = await read<unknown>('stream/sessions', controller.signal, { model_id: requestedModel, rate: 5, ...(from && to ? { from, to } : {}) });
+      const response = await read<unknown>('stream/sessions', controller.signal, { model_id: requestedModel, rate, ...(from && to ? { from, to } : {}) });
       if (controller.signal.aborted) return;
       const item = sessionFrom(response);
       if (!item || item.model_id !== requestedModel) throw new Error('回放创建响应格式异常，请刷新记录确认');
@@ -267,6 +231,11 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         </NativeSelect></Field>}
         {(isReplay || isResearch) && <><Field label="开始日期"><Input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
           <Field label="结束日期"><Input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></>}
+        {isReplay && !isStatic && <Field label="回放速率" hint="每秒发送观测数的上限，实际速度还受计算和落库影响。">
+          <NativeSelect value={rate} disabled={busy} onChange={event => setRate(Number(event.target.value))}>
+            {[1, 5, 20, 100, 500, 1000].map(n => <option key={n} value={n}>{n} 条/秒</option>)}
+          </NativeSelect>
+        </Field>}
       </div>
       {isReplay && !isStatic && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
         title={!ready ? '回放服务尚未就绪' : running ? '已有回放任务正在执行' : undefined} onClick={() => { void create(); }}>启动回放</Button>}
@@ -334,7 +303,10 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
 
     {!isReplay && !isResearch && model && <Card title={model.asset_id} className="research-model-card">
       {(model.training_end || (model.replay_start && model.replay_end) || model.feature_version) && <dl className="key-values">{model.training_end && <div><dt>训练截止</dt><dd>{model.training_end}</dd></div>}{model.replay_start && model.replay_end && <div><dt>可回放区间</dt><dd>{model.replay_start} — {model.replay_end}</dd></div>}{model.feature_version && <div><dt>特征版本</dt><dd>{model.feature_version}</dd></div>}</dl>}
-      {model.feature_names.length > 0 && <div className="research-model-features"><h4>模型特征</h4><div>{model.feature_names.map(key => <Badge key={key}>{featureTitle(key)}</Badge>)}</div></div>}
+      {model.feature_names.length > 0 && <div className="research-model-features"><h4>模型特征</h4><div>{[...new Set(model.feature_names)].map(key => {
+          const count = model.feature_names.filter(name => name === key).length;
+          return <Badge key={key}>{featureTitle(key)}{count > 1 && ' × ' + count}</Badge>;
+        })}</div></div>}
       <details className="research-model-details"><summary>模型标识</summary><code>{model.model_id}</code></details>
     </Card>}
   </div>;

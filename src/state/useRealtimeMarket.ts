@@ -6,7 +6,7 @@ import {useApp} from './AppContext';
 export function useRealtimeMarket(active:boolean,showIntraday:boolean) {
   const [revision,setRevision]=useState(0);
   const retry=()=>setRevision(value=>value+1);
-  const {state,update}=useApp();
+  const {state,update,user}=useApp();
   const watch=useMemo(()=>validWatch(state.watchlist),[state.watchlist]);
   const setWatch=(ids:string[])=>update(s=>({...s,watchlist:validWatch(ids)}));
   const [selected,setSelected]=useState(watch[0]||'');
@@ -33,7 +33,7 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean) {
         }
         const ticket=await marketRequest<{ticket:string}>('ws-ticket',controller.signal,'POST');
         if(stopped)return;setCatalog(rememberInstruments(instruments.items));
-        const url=new URL('/market-ws/v1/market',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';url.searchParams.set('ticket',ticket.ticket);
+        const url=new URL(user ? '/ws/v1/market' : '/market-ws/v1/market',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';url.searchParams.set('ticket',ticket.ticket);
         const ws=new WebSocket(url);socket.current=ws;sequence=null;lastSeen=Date.now();
         ws.onmessage=event=>{
           if(stopped)return;

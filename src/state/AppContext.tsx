@@ -1,12 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { Asset, PersistedState, Route, StreamEvent, User } from '../types';
+import { account, subscribeIdentity, type Account } from '../services/identity';
+import React, { useSyncExternalStore, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { Asset, PersistedState, Route, StreamEvent } from '../types';
 import { initialState } from './defaultState';
 import { ROUTES } from '../config/navigation';
 import { readState, writeState } from '../lib/storage';
 
 type Toast = { id: string; message: string; tone: 'success' | 'error' | 'info' };
 interface Store {
-  state: PersistedState; user: User | null; assets: Asset[]; route: Route; navigate: (route: Route) => void;
+  state: PersistedState; user: Account | null; assets: Asset[]; route: Route; navigate: (route: Route) => void;
   update: (fn: (s: PersistedState) => PersistedState, action?: string, permission?: 'write' | 'admin' | 'self') => boolean;
   notify: (message: string, tone?: Toast['tone']) => void; toasts: Toast[]; dismissToast: (id: string) => void;
   from: string; to: string; setRange: (from: string, to: string) => void;
@@ -22,6 +23,7 @@ const routeFromHash = (): Route => {
   return ROUTES.includes(value as Route) ? value as Route : 'overview';
 };
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const user = useSyncExternalStore(subscribeIdentity, account);
   const [state, setState] = useState<PersistedState>(readState);
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -65,6 +67,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [notify]);
   const reset = useCallback(() => { setState(initialState()); notify('已恢复默认显示设置'); }, [notify]);
   const refresh = useCallback(() => setLastUpdate(new Date().toISOString()), []);
-  return <Context.Provider value={{ state, user: null, assets: [], route, navigate, update, notify, toasts, dismissToast, from: range.from, to: range.to, setRange: (from, to) => { if (from <= to) setDateRange({ from, to }); }, selectedAsset, setSelectedAsset, selectedFeature, setSelectedFeature, activeAlert, openAlert, events: [], clearEvents: () => {}, lastUpdate, refresh, reset }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ state, user, assets: [], route, navigate, update, notify, toasts, dismissToast, from: range.from, to: range.to, setRange: (from, to) => { if (from <= to) setDateRange({ from, to }); }, selectedAsset, setSelectedAsset, selectedFeature, setSelectedFeature, activeAlert, openAlert, events: [], clearEvents: () => {}, lastUpdate, refresh, reset }}>{children}</Context.Provider>;
 }
 export function useApp() { const context = useContext(Context); if (!context) throw new Error('AppProvider missing'); return context; }

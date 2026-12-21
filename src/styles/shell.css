@@ -513,3 +513,13 @@
     justify-content: flex-end;
   }
 }
+
+.workbench-user {
+  display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 6px;
+  border-radius:4px; color:var(--shell-text); font-size:12px;
+}
+.workbench-user:hover { color:white; background:#262c38; }
+.workbench-user span { max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.account-login { display:grid; gap:12px; }
+.account-login small { color:var(--muted); }
+@media (max-width: 480px) { .workbench-user span { max-width:38px; } }

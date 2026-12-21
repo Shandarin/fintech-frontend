@@ -19,15 +19,15 @@ test('connection sequence resets only with hello and gaps require resync',()=>{
   assert.equal(validSequence({id:'a',sequence:1},{connection_id:'a',sequence:3}),false);
   assert.equal(validSequence({id:'a',sequence:1},{connection_id:'b',sequence:2}),false);
 });
-test('browser sends no token; failures do not return synthetic data',async()=>{
+test('anonymous gateway requests send no token and prompt for login on 401',async()=>{
   const old=global.fetch;
   try {
     global.fetch=async(url,options)=>{
-      assert.equal(url.includes('secret'),false);assert.equal(options.headers?.Authorization,undefined);
+      assert.equal(url.includes('secret'),false);assert.equal(new Headers(options.headers).has('Authorization'),false);
       assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');
       return {ok:false,status:401};
     };
-    await assert.rejects(marketRequest('instruments',new AbortController().signal),/服务端配置/);
+    await assert.rejects(marketRequest('instruments',new AbortController().signal),/请登录/);
   }finally{global.fetch=old;}
 });
 

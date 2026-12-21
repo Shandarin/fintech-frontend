@@ -12,6 +12,7 @@
 @import './refinements.css';
 @import './dashboard.css';
 @import './shell.css';
+@import './pages/regime-heatmap.css';
 @source "../";
 
 @theme inline {

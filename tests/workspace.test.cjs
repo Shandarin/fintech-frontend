@@ -1,0 +1,107 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { sessionFromLogin, protectedRequest } = require('../.test-build/src/services/identity.js');
+const { freshEvents, mergeEvents } = require('../.test-build/src/state/Monitoring.js');
+const { datesFor, cellFor, parseWorkspace } = require('../.test-build/src/features/replay/heatmap.js');
+const { replayUpdate } = require('../.test-build/src/services/replayStream.js');
+
+test('credential boundary rejects absent permissions, expired responses and untrusted request URLs', async () => {
+  const fields = { access_token:'test', expires_at:new Date(Date.now()+60000).toISOString(), user:{ username:'name', role:'ANALYST', permissions:['monitoring:read'] } };
+  assert.deepEqual(sessionFromLogin(fields).user, fields.user);
+  assert.throws(() => sessionFromLogin({...fields, expires_at:'2020-01-01T00:00:00Z'}));
+  assert.throws(() => sessionFromLogin({...fields, user:{...fields.user, permissions:null}}));
+  await assert.rejects(() => protectedRequest('https://test.invalid/api/v1/monitoring/events', {}));
+  await assert.rejects(() => protectedRequest('/api/v1/auth/login', {}));
+});
+
+function event(id, read = null) {
+  return { id, kind:'DATA', title:'event', body:{}, created_at:'2026-04-20T00:00:00Z', read_at:read };
+}
+test('WS and REST compensation preserve exact event IDs across overlap, gaps and retransmission', () => {
+  const a = '9007199254740993', b = '9007199254740995', c = '9007199254740996';
+  const original = {items:[event(a)], unread:1, latest_id:a, next_cursor:''};
+  const batch = [event(c,'2026-04-21'), event(a), event(b), event(b)];
+  assert.deepEqual(freshEvents(batch, a).map(item => item.id), [b,c]);
+  const next = mergeEvents(original,batch);
+  assert.equal(next.unread,2);
+  assert.equal(next.latest_id,c);
+  assert.deepEqual(next.items.map(item => item.id), [c,b,a]);
+  assert.strictEqual(mergeEvents(next,batch),next);
+  assert.throws(() => freshEvents([event('bad')], a));
+  assert.throws(() => freshEvents([event(3)], a));
+});
+test('live alert page keeps a cursor at the oldest displayed item when receiving bursts', () => {
+  const next = mergeEvents({items:[],unread:0,latest_id:'0',next_cursor:''}, Array.from({length:107},(_,i)=> event(String(i+1))));
+  assert.equal(next.items.length,50);
+  assert.equal(next.next_cursor,'58');
+  assert.equal(next.unread,107);
+});
+
+const session = {session_id:'S', model_id:'M', start_date:'2026-04-24', end_date:'2026-04-30'};
+const row = {business_date:'2026-04-24', state_id:1, state_name:'中动量状态', close:'1.000', probabilities:[0.2,0.5,0.3]};
+const history = {model:{ model_id:'M', asset_id:'A' }, session, rows:[row, {...row, business_date:'2026-04-30'}]};
+test('comparison heatmap uses the union of observed dates, never fills a holiday or a gap with a neutral label', () => {
+  const second = {...history, rows:[{...row,business_date:'2026-04-27'}]};
+  assert.deepEqual(datesFor([history,second], false), ['2026-04-24','2026-04-27','2026-04-30']);
+  assert.equal(datesFor([history,second], true).length,7);
+  assert.deepEqual(datesFor([], true), []);
+  assert.equal(cellFor(history,'2026-04-24').label,'震荡');
+  assert.equal(cellFor(history,'2026-04-25').label,'周末休市');
+  assert.equal(cellFor(history,'2026-04-27').label,'无记录');
+  assert.equal(cellFor(history,'2026-05-01').label,'未覆盖');
+  assert.equal(cellFor({...history,rows:[{...row,business_date:'2026-04-25'}]},'2026-04-25').label,'震荡');
+});
+test('workspace validates the selected day, model and session, preserves zero and never fabricates missing features', () => {
+  const ws = { sessionId:'S', date:row.business_date, regime:{ eventId:'E', assetId:'A', modelId:'M', stateId:1, stateName:row.state_name, close:row.close, probabilities:row.probabilities },
+    features:[{name:'a',value:0},{name:'b',value:null}], market:{assetId:'A',value:'1.0000',recordId:'R'}, unreadAlertCount:null };
+  const result = parseWorkspace(ws, history, row);
+  assert.equal(result.source.value,'1.0000');
+  assert.deepEqual(result.features,[{name:'a',value:0}]);
+  assert.equal(result.unread,undefined);
+  assert.equal(parseWorkspace({...ws, unreadAlertCount:0},history,row).unread,0);
+  assert.throws(() => parseWorkspace({...ws, date:'2026-04-28'},history,row));
+  assert.throws(() => parseWorkspace({...ws, sessionId:'another'},history,row));
+  assert.throws(() => parseWorkspace({...ws, regime:{...ws.regime,modelId:'another'}},history,row));
+});
+test('replay push deduplicates by event ID and refuses features from another day or session', () => {
+  const event = {type:'regime_update', event_id:'E', item:{...row, event_id:'E', model_id:'M', session_id:'S'},
+    features:{ session_id:'S',event_id:'E',business_date:row.business_date,features:{a:0} }};
+  const seen = new Set();
+  assert.equal(replayUpdate({type:'heartbeat'},session,seen),undefined);
+  assert.equal(replayUpdate({...event,item:{...event.item, session_id:'bad'}},session,seen),undefined);
+  assert.deepEqual(replayUpdate(event,session,seen).observation.features,{a:0});
+  assert.equal(replayUpdate(event,session,seen),undefined);
+  assert.equal(replayUpdate({...event,features:{...event.features,business_date:'2026-04-27'}},session,new Set()).observation,undefined);
+  assert.equal(replayUpdate({...event,features:undefined},session,new Set()).observation,undefined);
+});
+
+test('signed-in requests use direct routes and a 401 clears the memory-only session', async () => {
+  const auth = require('../.test-build/src/services/identity.js');
+  const originalFetch = global.fetch, originalWindow = global.window;
+  const signal = new AbortController().signal;
+  global.window = {isSecureContext:true};
+  const calls = [];
+  global.fetch = async (path, options) => {
+    calls.push([path, new Headers(options.headers).get('Authorization')]);
+    if (path.endsWith('/login')) return {ok:true, status:200, json:async () => ({
+      access_token:'test-credential',
+      expires_at:new Date(Date.now()+60000).toISOString(),
+      user:{username:'test',role:'ANALYST',permissions:['monitoring:read']},
+    })};
+    return {status: path.endsWith('/rules') ? 401 : 200};
+  };
+  try {
+    await auth.login('test','test',signal);
+    assert.equal(auth.account().username,'test');
+    await auth.protectedRequest('/graphql',{signal});
+    await auth.protectedRequest('/api/v1/monitoring/rules',{signal});
+    assert.equal(auth.account(),null);
+    await auth.protectedRequest('/api/v1/monitoring/events',{signal});
+    assert.deepEqual(calls,[
+      ['/api/v1/auth/login',null], ['/graphql','Bearer test-credential'],
+      ['/api/v1/monitoring/rules','Bearer test-credential'], ['/market-api/v1/monitoring/events',null],
+    ]);
+  } finally {
+    auth.logout(); global.fetch = originalFetch; global.window = originalWindow;
+  }
+});

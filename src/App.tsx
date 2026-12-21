@@ -1,25 +1,31 @@
-import Monitoring from './pages/Monitoring';
-import {MonitorProvider} from './state/Monitoring';
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
+import { MonitorProvider } from './state/Monitoring';
 import { AppProvider, useApp } from './state/AppContext';
 import { Shell } from './components/Shell';
+import { LoadingStatus } from './components/RequestStatus';
 import Overview from './pages/Overview';
-import StockHeatmap from './pages/StockHeatmap';
-import Screener from './pages/Screener';
-import Watchlist from './pages/Watchlist';
-import MarketData from './pages/MarketData';
-import Features from './pages/Features';
-import Regimes from './pages/Regimes';
-import Alerts,{AlertDetail} from './pages/Alerts';
-import Quality from './pages/Quality';
-import Lineage from './pages/Lineage';
-import System from './pages/System';
-import Api from './pages/Api';
-import Settings from './pages/Settings';
-const pages = {monitoring:Monitoring,overview:Overview,screener:Screener,heatmap:StockHeatmap,watchlist:Watchlist,data:MarketData,features:Features,regimes:Regimes,alerts:Alerts,quality:Quality,lineage:Lineage,system:System,api:Api,settings:Settings};
+
+const monitoring = lazy(() => import('./pages/Monitoring'));
+const pages = {
+  overview: Overview, monitoring, alerts: monitoring,
+  screener: lazy(() => import('./pages/Screener')),
+  heatmap: lazy(() => import('./pages/StockHeatmap')),
+  watchlist: lazy(() => import('./pages/Watchlist')),
+  data: lazy(() => import('./pages/MarketData')),
+  features: lazy(() => import('./pages/Features')),
+  regimes: lazy(() => import('./pages/Regimes')),
+  quality: lazy(() => import('./pages/Quality')),
+  lineage: lazy(() => import('./pages/Lineage')),
+  system: lazy(() => import('./pages/System')),
+  api: lazy(() => import('./pages/Api')),
+  settings: lazy(() => import('./pages/Settings')),
+};
 function Workspace() {
-  const {route,activeAlert} = useApp();
+  const { route, user } = useApp();
   const Page = pages[route];
-  return <Shell><Page/>{activeAlert && <AlertDetail key={activeAlert}/>}</Shell>;
+  // Dispose all previous subscriptions, dialogs and private data before switching accounts.
+  return <MonitorProvider key={user ? 'member:' + user.username : 'guest'}>
+    <Shell><Suspense fallback={<LoadingStatus/>}><Page/></Suspense></Shell>
+  </MonitorProvider>;
 }
-export default function App() { return <AppProvider><MonitorProvider><Workspace/></MonitorProvider></AppProvider>; }
+export default function App() { return <AppProvider><Workspace/></AppProvider>; }

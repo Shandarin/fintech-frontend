@@ -19,6 +19,14 @@ export function replayUpdate(message: unknown, session: Session, seen: Set<strin
   return { row, observation };
 }
 
+// A recovery can insert a missing day behind both date cursors. One full read
+// after completion is necessary only if the final date sets still disagree.
+export function incompleteReplay(session: Session, rows: ReadonlyMap<string, unknown>, features: ReadonlyMap<string, unknown>) {
+  const expected = session.expected_results ?? session.result_count;
+  return session.status === 'COMPLETED' && expected !== undefined &&
+    (rows.size !== expected || features.size !== expected || [...rows.keys()].some(day => !features.has(day)));
+}
+
 // Keep REST cursors separate from the newest socket message. A frame received before
 // reconnect reconciliation must not move the cursor past a missing trading date.
 export function watchReplay(initial: Session, callbacks: {
@@ -33,7 +41,7 @@ export function watchReplay(initial: Session, callbacks: {
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout>, flush: ReturnType<typeof setTimeout> | undefined;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
-  let loading = false, pending = false;
+  let loading = false, pending = false, reconciled = false;
   let statesCursor = '', featuresCursor = '';
   const seen = new Set<string>();
   const rows = new Map<string, Snapshot['rows'][number]>();
@@ -88,7 +96,12 @@ export function watchReplay(initial: Session, callbacks: {
         observations.set(row.business_date, row);
         if (row.business_date > featuresCursor) featuresCursor = row.business_date;
       }
-      publish();
+      if (incompleteReplay(current, rows, observations)) {
+        if (reconciled) throw new Error('回放记录与完成数量不一致，请重试');
+        statesCursor = featuresCursor = '';
+        reconciled = true;
+        pending = true;
+      } else publish();
     } catch (cause) {
       if (!signal.aborted) callbacks.failure(cause);
     } finally {

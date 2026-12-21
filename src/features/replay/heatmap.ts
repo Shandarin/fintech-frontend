@@ -10,7 +10,21 @@ export const REGIME_WIDGET_ASSETS: Record<string, string> = {
   'regime-global': '标普500',
 };
 
-export async function loadReplays(assets: string[], signal: AbortSignal, onHistory: (history: ReplayHistory) => void, fail: (asset: string) => void) {
+export async function historyRows(session: ReplayHistory['session'], signal: AbortSignal, recentDays = 0): Promise<Prediction[]> {
+  const params: Record<string,string> = { session_id: session.session_id };
+  // The overview only needs its visible strip. Fall back for sparse calendars.
+  if (recentDays > 0 && (session.result_count ?? 0) > recentDays) {
+    const since = new Date(session.end_date + 'T00:00:00Z');
+    since.setUTCDate(since.getUTCDate() - 2 * recentDays);
+    params.from = since.toISOString().slice(0, 10);
+  }
+  const raw = await pages<unknown>('api/v1/regimes', signal, params);
+  const rows = ordered(raw.flatMap(row => predictionFrom(row) ?? []));
+  if (params.from && rows.length < recentDays) return historyRows(session, signal);
+  return rows;
+}
+
+export async function loadReplays(assets: string[], signal: AbortSignal, onHistory: (history: ReplayHistory) => void, fail: (asset: string) => void, recentDays = 0) {
   const [catalog, records] = await Promise.all([
     pages<unknown>('api/v1/models', signal),
     pages<unknown>('api/v1/stream/sessions', signal),
@@ -21,8 +35,7 @@ export async function loadReplays(assets: string[], signal: AbortSignal, onHisto
     const selected = latestReplay(models, sessions, assetId);
     if (!selected) return;
     try {
-      const raw = await pages<unknown>('api/v1/regimes', signal, { session_id: selected.session.session_id });
-      const rows = ordered(raw.flatMap(row => predictionFrom(row) ?? []));
+      const rows = await historyRows(selected.session, signal, recentDays);
       if (rows.length && !signal.aborted) onHistory({ ...selected, rows });
     } catch { if (!signal.aborted) fail(assetId + '回放'); }
   }));

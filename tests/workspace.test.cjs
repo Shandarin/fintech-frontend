@@ -2,8 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { sessionFromLogin, protectedRequest } = require('../.test-build/src/services/identity.js');
 const { freshEvents, mergeEvents } = require('../.test-build/src/state/Monitoring.js');
-const { datesFor, cellFor, parseWorkspace } = require('../.test-build/src/features/replay/heatmap.js');
-const { replayUpdate } = require('../.test-build/src/services/replayStream.js');
+const { datesFor, cellFor, parseWorkspace, historyRows } = require('../.test-build/src/features/replay/heatmap.js');
+const { replayUpdate, incompleteReplay } = require('../.test-build/src/services/replayStream.js');
 
 test('credential boundary rejects absent permissions, expired responses and untrusted request URLs', async () => {
   const fields = { access_token:'test', expires_at:new Date(Date.now()+60000).toISOString(), user:{ username:'name', role:'ANALYST', permissions:['monitoring:read'] } };
@@ -104,4 +104,34 @@ test('signed-in requests use direct routes and a 401 clears the memory-only sess
   } finally {
     auth.logout(); global.fetch = originalFetch; global.window = originalWindow;
   }
+});
+
+test('completion recovers dates inserted behind the cursor without reloading a complete replay', () => {
+  const finished = {status:'COMPLETED',expected_results:3};
+  const subset = new Map([['2023-10-16',1],['2023-10-20',1]]);
+  const all = new Map([...subset, ['2023-10-17',1]]);
+  const sameCountDifferentDay = new Map([...subset, ['2023-10-18',1]]);
+  assert.equal(incompleteReplay(finished, subset, subset), true);
+  assert.equal(incompleteReplay(finished, all, subset), true);
+  assert.equal(incompleteReplay(finished, all, sameCountDifferentDay), true);
+  assert.equal(incompleteReplay(finished, all, all), false);
+  assert.equal(incompleteReplay({...finished, status:'RUNNING'}, subset, subset), false);
+});
+
+test('overview requests a date range, sparse history falls back and exports have no date filter', async () => {
+  const previous = global.fetch;
+  const requests = [];
+  try {
+    global.fetch = async path => {
+      requests.push(new URL(path, 'https://test.invalid').searchParams);
+      return {status:200, text:async () => JSON.stringify({items:[]})};
+    };
+    const signal = new AbortController().signal;
+    const selection = {session_id:'s',end_date:'2026-04-30',result_count:1051};
+    await historyRows(selection,signal,60);
+    await historyRows(selection,signal);
+    assert.equal(requests.length,3);
+    assert.equal(requests[0].get('from'),'2025-12-31');
+    assert(!requests[1].has('from') && !requests[2].has('from'));
+  } finally { global.fetch = previous; }
 });

@@ -6,7 +6,7 @@ import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { downloadFile } from '../lib/files';
 import { pages } from '../services/pagedApi';
-import { REGIME_WIDGET_ASSETS, loadReplays } from '../features/replay/heatmap';
+import { REGIME_WIDGET_ASSETS, historyRows, loadReplays } from '../features/replay/heatmap';
 import { regimeName, regimeProbability, regimeCard, todayFrom, type ReplayHistory, type TodayPrediction } from '../features/replay/model';
 import { isFiniteNumber } from '../lib/validation';
 import { requestJson } from '../services/httpClient';
@@ -111,7 +111,7 @@ export default function Overview(): React.ReactElement {
       }).catch(() => fail(name)));
     }
     if (wantHistory) tasks.push(loadReplays(activeRegimeWidgets.map(id => REGIME_WIDGET_ASSETS[id]), signal,
-      history => setHistoryByAsset(previous => ({ ...previous, [history.model.asset_id]: history })), fail)
+      history => setHistoryByAsset(previous => ({ ...previous, [history.model.asset_id]: history })), fail, REGIME_TIMELINE_DAYS)
       .catch(() => fail('市场状态')));
     if (wantDocuments) tasks.push(requestJson('/market-api/v1', 'documents?' + new URLSearchParams({ dataset: 'main', limit: '6', cursor: '' }), { signal: controller.signal }).then(response => {
       const body = response.body as { items?: Document[] };
@@ -166,7 +166,26 @@ export default function Overview(): React.ReactElement {
   const errors = [...baseErrors, ...todayErrors];
   const loadingDashboard = loading || (showLatest && loadingLatest);
   const hasData = available.length > 0 || hasHistoryData || hasTodayData || documents.length > 0;
-  const exportReport = () => downloadFile('FinTech-市场快照.json', JSON.stringify({ ...(available.length ? { quotes: Object.fromEntries(available.map(name => [name, quotes[name].at(-1)])) } : {}), ...(hasHistoryData ? { replay: Object.fromEntries(Object.entries(historyByAsset).map(([asset, history]) => [asset, history.rows])) } : {}), ...(hasTodayData ? { today: todayByAsset } : {}), ...(documents.length ? { documents } : {}) }, null, 2), 'application/json');
+  const [exporting, setExporting] = useState(false);
+  async function exportReport() {
+    setExporting(true);
+    try {
+      const signal = new AbortController().signal;
+      const replay = await Promise.all(Object.entries(historyByAsset).map(async ([asset, history]) => {
+        const expected = history.session.result_count;
+        const rows = history.rows.length === expected ? history.rows : await historyRows(history.session, signal);
+        if (expected !== undefined && rows.length !== expected) throw new Error('回放记录不完整');
+        return [asset, rows] as const;
+      }));
+      downloadFile('FinTech-市场快照.json', JSON.stringify({
+        ...(available.length ? { quotes: Object.fromEntries(available.map(name => [name, quotes[name].at(-1)])) } : {}),
+        ...(hasHistoryData ? { replay: Object.fromEntries(replay) } : {}),
+        ...(hasTodayData ? { today: todayByAsset } : {}), ...(documents.length ? { documents } : {}),
+      }, null, 2), 'application/json');
+    } catch {
+      notify('完整回放读取失败，请重试', 'error');
+    } finally { setExporting(false); }
+  }
   const timestamp = available.map(name => quotes[name].at(-1)!.business_date).sort().at(-1);
   const regimeVisible = (widgetId: string) => {
     const asset = REGIME_WIDGET_ASSETS[widgetId];
@@ -287,7 +306,7 @@ export default function Overview(): React.ReactElement {
       </div>}
       <div className="head-actions">
         <a className="text-link" href="#/regimes?tab=states">状态热力图</a>
-        {hasData && <Button icon="download" onClick={exportReport}>导出快照</Button>}
+        {hasData && <Button icon="download" busy={exporting} disabled={loadingDashboard || exporting} onClick={exportReport}>导出快照</Button>}
         <Button variant={editing ? 'primary' : 'neutral'} icon={editing ? 'check' : 'edit'} onClick={() => setEditing(value => !value)} aria-expanded={editing} aria-controls="dashboard-editor">{editing ? '完成编辑' : '自定义看板'}</Button>
       </div>
     </div>

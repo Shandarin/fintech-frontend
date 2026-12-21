@@ -4,6 +4,23 @@ const statusNames: Record<string, string> = {
   QUEUED: '排队中', RUNNING: '回放中', PAUSED: '已暂停', DRAINING: '收尾中',
   COMPLETED: '已完成', FAILED: '回放失败', CANCELLED: '已取消', STOPPED: '已停止',
 };
+// Display aliases only. Keep model output, state IDs and probability order intact.
+const regimeNames = new Map([
+  ['低动量状态', '熊市'], ['中动量状态', '震荡'], ['高动量状态', '牛市'],
+  ['熊市状态', '熊市'], ['震荡状态', '震荡'], ['牛市状态', '牛市'],
+]);
+export function regimeName(name: string = ''): string {
+  return regimeNames.get(name) ?? name;
+}
+
+// A small but nonzero probability should not look like a certain outcome.
+export function regimeProbability(value: number, decimals: 1 | 2 = 1): string {
+  const step = 10 ** -decimals;
+  if (value > 0 && value * 100 < step / 2) return `<${step.toFixed(decimals)}%`;
+  if (value < 1 && value * 100 >= 100 - step / 2) return `>${(100 - step).toFixed(decimals)}%`;
+  return `${(value * 100).toFixed(decimals)}%`;
+}
+
 export const featureLabels: Record<string, string> = {
   return_1d: '单日对数收益率', momentum_5d: '5 日动量', momentum_20d: '近 20 个交易日涨跌幅',
   volatility_20d: '20 日年化波动率', ma_deviation_20d: '20 日均线偏离', drawdown_60d: '60 日回撤',
@@ -93,8 +110,9 @@ export function todayFrom(value: unknown, expectedAsset: string): TodayPredictio
 
 export function latestReplay(models: Model[], sessions: Session[], asset: string) {
   const candidates = new Map(models.filter(m => m.asset_id === asset).map(m => [m.model_id, m]));
-  const session = sessions.filter(s => s.status === 'COMPLETED' && candidates.has(s.model_id))
-    .sort((a, b) => b.end_date.localeCompare(a.end_date) || b.model_id.localeCompare(a.model_id))[0];
+  const session = sessions.filter(s => s.status === 'COMPLETED' && s.result_count !== 0 && candidates.has(s.model_id))
+    .sort((a, b) => b.end_date.localeCompare(a.end_date) || b.model_id.localeCompare(a.model_id) ||
+      (b.result_count ?? 0) - (a.result_count ?? 0))[0];
   return session ? { model: candidates.get(session.model_id)!, session } : undefined;
 }
 

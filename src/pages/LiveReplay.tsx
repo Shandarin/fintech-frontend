@@ -6,7 +6,7 @@ import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
 import { read } from '../services/replay';
 import { STATIC_MODELS, loadStaticModel } from '../services/modelOutput';
-import { ordered, modelFrom, sessionFrom, predictionFrom, observationFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
+import { ordered, regimeName, regimeProbability, modelFrom, sessionFrom, predictionFrom, observationFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { percent } from '../lib/format';
@@ -222,7 +222,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const since = changes.at(-1)?.business_date;
   const streak = since ? until.filter(row => row.business_date >= since).length : undefined;
   const running = sessions.some(item => ['QUEUED', 'RUNNING', 'PAUSED', 'DRAINING'].includes(item.status));
-  const states = [...new Map(rows.map(row => [row.state_id, row.state_name])).entries()];
+  const states = [...new Map(rows.map(row => [row.state_id, regimeName(row.state_name)])).entries()];
   const profileKeys = featureKeys.filter(key => /(^|_)(momentum_20d|volatility_20d|drawdown_60d)$/.test(key)).slice(0, 3);
 
   async function create() {
@@ -288,26 +288,26 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     {isReplay && selected && <>
       <Card className="replay-main-card">
         <div className="replay-quote-head">
-          <div><span className="research-eyebrow">{model?.asset_id}</span><h2 title={selected.close}>{Number(selected.close).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</h2><Badge tone="amber">{selected.state_name}</Badge></div>
+          <div><span className="research-eyebrow">{model?.asset_id}</span><h2 title={selected.close}>{Number(selected.close).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</h2><Badge tone="amber">{regimeName(selected.state_name)}</Badge></div>
           <Field label="交易日期"><NativeSelect value={rows.some(row => row.business_date === date) ? date : ''} onChange={event => setDate(event.target.value)}>
             <option value="">最新交易日</option>{rows.map(row => <option key={row.business_date}>{row.business_date}</option>)}
           </NativeSelect></Field>
         </div>
         <TimeChart labels={rows.map(row => row.business_date)} series={[{ name: '收盘', values: rows.map(row => Number(row.close)), color: PRIMARY_SERIES_COLOR }]} unit="" height={310}/>
-        <div className="replay-state-strip" aria-label="每日市场状态">{rows.map(row => <span key={row.business_date} style={{ background: stateColors[row.state_id % stateColors.length] }} title={`${row.business_date} · ${row.state_name}`}/>)}</div>
+        <div className="replay-state-strip" aria-label="每日市场状态">{rows.map(row => <span key={row.business_date} style={{ background: stateColors[row.state_id % stateColors.length] }} title={`${row.business_date} · ${regimeName(row.state_name)}`}/>)}</div>
         <div className="research-chart-foot"><div className="research-legend">{states.map(([stateId, name]) => <span key={stateId}><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span>)}</div><span>{selected.business_date}</span></div>
       </Card>
       <div className="stats-grid replay-stat-grid">
-        <Stat label="模型判断的市场状态" value={selected.state_name}/>
-        {isFiniteNumber(selectedProbability) && <Stat label="状态归属概率" value={percent(selectedProbability)}/>}
+        <Stat label="模型判断的市场状态" value={regimeName(selected.state_name)}/>
+        {isFiniteNumber(selectedProbability) && <Stat label="状态归属概率" value={regimeProbability(selectedProbability, 2)}/>}
         {streak !== undefined && <Stat label="连续交易日" value={streak}/>}
         <Stat label="区间状态切换" value={Math.max(0, changes.length - 1)}/>
       </div>
       <div className="two-col research-columns">
-        {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{row.state_name}</span></td></tr>)}</tbody></Table></div></Card>}
+        {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{regimeName(row.state_name)}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>
           <dl className="key-values research-feature-values">{Object.entries(dayFeatures).filter(([, value]) => isFiniteNumber(value)).map(([key, value]) => <div key={key} data-feature={key}><dt>{featureTitle(key)}</dt><dd title={String(value)}>{value.toFixed(6)}</dd></div>)}</dl>
-          {probabilities.some(isFiniteNumber) && <div className="replay-probabilities">{probabilities.map((value, index) => isFiniteNumber(value) && <span key={index}><i style={{ background: stateColors[index % stateColors.length] }}/>{model?.state_names?.[index] || states.find(([stateId]) => stateId === index)?.[1] || `状态 ${index}`} <b>{percent(value)}</b></span>)}</div>}
+          {probabilities.some(isFiniteNumber) && <div className="replay-probabilities">{probabilities.map((value, index) => isFiniteNumber(value) && <span key={index}><i style={{ background: stateColors[index % stateColors.length] }}/>{regimeName(model?.state_names?.[index]) || states.find(([stateId]) => stateId === index)?.[1] || `状态 ${index}`} <b>{regimeProbability(value, 2)}</b></span>)}</div>}
         </Card>}
       </div>
       {states.length > 0 && <Card title="区间表现" action={<Info label="区间表现口径">按市场状态汇总区间内的交易日；特征展示该状态完整观测的算术平均值。</Info>}>
@@ -327,7 +327,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           <Stat label="区间最低" value={formatFeature(featureValues.reduce((minimum, value) => Math.min(minimum, value)))}/>
         </div>
         <Card title={featureTitle(selectedKey)} className="research-history-card" action={<div className="row-actions"><div className="research-view-switch" role="group" aria-label="特征展示方式"><button type="button" aria-pressed={view === 'chart'} className={view === 'chart' ? 'selected' : ''} onClick={() => setView('chart')}>走势</button><button type="button" aria-pressed={view === 'table'} className={view === 'table' ? 'selected' : ''} onClick={() => setView('table')}>明细</button></div><Button icon="download" variant="ghost" onClick={() => downloadCsv('市场研究-特征.csv', ['日期', '标的', '特征', '原始数值'], featureSeries.map(row => [row.business_date, model?.asset_id || '', featureTitle(selectedKey), row.features[selectedKey]]))}>导出</Button></div>}>
-          {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><Table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{rows.find(state => state.business_date === row.business_date)?.state_name}</td></tr>)}</tbody></Table></div>}
+          {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><Table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{regimeName(rows.find(state => state.business_date === row.business_date)?.state_name)}</td></tr>)}</tbody></Table></div>}
         </Card>
       </>}
     </>}

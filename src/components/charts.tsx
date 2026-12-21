@@ -1,3 +1,4 @@
+import { regimeName } from '../features/replay/model';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { number } from '../lib/format';
 import { CHART_COLORS } from '../styles/palette';
@@ -124,7 +125,7 @@ export function TimeChart({ labels, series, height = 248, unit = '%', area = tru
         const step = w / Math.max(1, labels.length - 1);
         const start = Math.max(left, x(i) - step / 2);
         return <rect key={date} x={start} y={top} width={Math.min(axisX, x(i) + step / 2) - start} height={h}
-          fill={CHART_COLORS[state.state_id % CHART_COLORS.length]} opacity=".2"><title>{date} · {state.state_name}</title></rect>;
+          fill={CHART_COLORS[state.state_id % CHART_COLORS.length]} opacity=".2"><title>{date} · {regimeName(state.state_name)}</title></rect>;
       })}
       {area && lines.length === 1 && lines[0] && (
         <path d={`${lines[0].path} L${x(labels.length - 1)} ${top + h} L${left} ${top + h} Z`} fill={`url(#${gid})`}/>
@@ -157,7 +158,7 @@ export function TimeChart({ labels, series, height = 248, unit = '%', area = tru
       {hover !== null ? `${labels[hover]}。${series.filter(s => Number.isFinite(s.values[hover])).map(s => `${s.name} ${number(s.values[hover], 2)}${unit}`).join("；")}` : ""}
     </span>
     {hover !== null && <div className="chart-tooltip" style={{ left: Math.min(Math.max(6, x(hover) + 12), width - 186), top: 14 }}>
-      <strong>{labels[hover]} {regimeByDate.get(labels[hover])?.state_name}</strong>
+      <strong>{labels[hover]} {regimeName(regimeByDate.get(labels[hover])?.state_name)}</strong>
       {lines.map(s => <div key={s.name}><span><i style={{ background: s.color }}/>{s.name}</span><b>{Number.isFinite(s.values[hover]) ? number(s.values[hover], 2) + unit : null}</b></div>)}
     </div>}
   </div>;

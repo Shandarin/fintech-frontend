@@ -153,3 +153,35 @@ test('all model features are retained and levels are not formatted as returns', 
   assert.equal(replay.isPercentFeature('yield_momentum_20d'),false);
   assert.equal(replay.isPercentFeature('momentum_20d'),true);
 });
+
+test('replay aliases are for display only and never reorder model outputs', () => {
+  const momentum = ['高动量状态', '低动量状态', '中动量状态'];
+  assert.deepEqual(momentum.map(replay.regimeName), ['牛市', '熊市', '震荡']);
+  assert.deepEqual(['熊市状态', '震荡状态', '牛市状态'].map(replay.regimeName), ['熊市', '震荡', '牛市']);
+  assert.deepEqual(['震荡','未知','状态 4'].map(replay.regimeName), ['震荡','未知','状态 4']);
+  const input = {business_date:'2026-04-30',state_id:1,state_name:momentum[1],probabilities:[0.03,0.91,0.06],close:'1.2000'};
+  const parsed = replay.predictionFrom(input);
+  assert.equal(replay.regimeName(parsed.state_name),'熊市');
+  assert.deepEqual(parsed,input);
+  assert.equal(replay.regimeProbability(0.9999947),'>99.9%');
+  assert.equal(replay.regimeProbability(0.000002,2),'<0.01%');
+  assert.equal(replay.regimeProbability(0.9818),'98.2%');
+  assert.equal(replay.regimeProbability(1),'100.0%');
+  assert.equal(replay.regimeProbability(0),'0.0%');
+});
+
+test('competition view uses the latest completed business date and longest matching history', () => {
+  const model = {asset_id:'asset',model_id:'v1'};
+  const full = {model_id:'v1',status:'COMPLETED',end_date:'2026-04-30',result_count:30};
+  const sessions = [
+    {...full,result_count:1},
+    {...full,status:'FAILED',end_date:'2026-05-01'},
+    {...full,status:'RUNNING',end_date:'2026-05-02'},
+    {...full,result_count:0,end_date:'2026-05-03'},
+    {...full,end_date:'2026-04-29',result_count:600},
+    full,
+  ];
+  assert.equal(replay.latestReplay([model],sessions,'asset').session,full);
+  const newer = {...full,end_date:'2026-05-04'};
+  assert.equal(replay.latestReplay([model],[...sessions,newer],'asset').session,newer);
+});

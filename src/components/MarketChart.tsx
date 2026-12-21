@@ -1,3 +1,4 @@
+import { regimeName } from '../features/replay/model';
 import { NativeSelect } from './ui/native-select';
 import { Table } from './ui/table';
 import RecordSource from './RecordSource';
@@ -66,7 +67,7 @@ export default function MarketChart({ rows, states, label, asset }: { asset?: st
   useEffect(() => {
     const series = ref.current?.series.find(item => item.options.id === 'regimes');
     series?.setData(availableStates.map(state => ({
-      x: timestamp(state.business_date), y: pricesByDay.get(state.business_date), name: state.state_name, color: STATE_COLORS[state.state_id % STATE_COLORS.length],
+      x: timestamp(state.business_date), y: pricesByDay.get(state.business_date), name: regimeName(state.state_name), color: STATE_COLORS[state.state_id % STATE_COLORS.length],
     })));
   }, [availableStates, pricesByDay, label]);
   return <div className="market-chart-view">
@@ -76,7 +77,7 @@ export default function MarketChart({ rows, states, label, asset }: { asset?: st
         <label>交易日 <NativeSelect aria-label="查看交易日来源" value={selected.business_date} onChange={event => setPicked(event.target.value)}>{pricedRows.map(row => <option key={row.business_date} value={row.business_date}>{row.business_date}</option>)}</NativeSelect></label>
         <Info label="选择交易日">可选择日期或点击曲线，查看对应记录来源。</Info>
       </div>{(selected.record_id || asset) && <RecordSource key={selected.record_id || selected.business_date} domain={asset ? 'market' : 'indicator'} recordId={selected.record_id} asset={asset} day={selected.business_date}/>}</div>}
-      {availableStates.length > 0 && <div className="market-chart-legend" aria-label="回放状态图例">{Array.from(new Map(availableStates.map(state => [state.state_id, state])).values()).map(state => <span key={state.state_id}><i style={{ background: STATE_COLORS[state.state_id % STATE_COLORS.length] }}/>{state.state_name}</span>)}</div>}
+      {availableStates.length > 0 && <div className="market-chart-legend" aria-label="回放状态图例">{Array.from(new Map(availableStates.map(state => [state.state_id, state])).values()).map(state => <span key={state.state_id}><i style={{ background: STATE_COLORS[state.state_id % STATE_COLORS.length] }}/>{regimeName(state.state_name)}</span>)}</div>}
       <details className="chart-data-details"><summary>图表数据</summary><div><Table className="data-table"><thead><tr><th>日期</th><th className="numeric">{label}</th>{hasReturns && <th className="numeric">日收益率</th>}</tr></thead><tbody>{quotes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{row.value}</td>{hasReturns && <td className="numeric">{typeof row.daily_return === 'number' ? (row.daily_return * 100).toFixed(2) + '%' : null}</td>}</tr>)}</tbody></Table></div></details>
     </>}
   </div>;

@@ -15,11 +15,13 @@ export type Session = {
 };
 export type Model = {
   model_id: string; asset_id: string; training_end?: string; replay_start?: string; replay_end?: string;
-  feature_names: string[]; feature_version?: string;
+  feature_names: string[]; feature_version?: string; state_names?: string[];
 };
 export type Prediction = { state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
 export type Observation = { business_date: string; features: Record<string, number> };
 export type Snapshot = { sessionId: string; rows: Prediction[]; observations: Observation[] };
+// A price level is not a return. New model features default to the API's own units.
+export const isPercentFeature = (key: string) => key !== 'close' && Object.hasOwn(featureLabels, key);
 export const featureTitle = (key: string) => Object.hasOwn(featureLabels, key) ? featureLabels[key] : key;
 export const statusTitle = (key: string) => Object.hasOwn(statusNames, key) ? statusNames[key] : key;
 export function modelFrom(value: unknown): Model | undefined {
@@ -29,6 +31,7 @@ export function modelFrom(value: unknown): Model | undefined {
     training_end: isDate(value.training_end) ? value.training_end : undefined,
     replay_start: isDate(value.replay_start) ? value.replay_start : undefined,
     replay_end: isDate(value.replay_end) ? value.replay_end : undefined,
+    state_names: Array.isArray(value.state_names) && value.state_names.every(isText) ? value.state_names : undefined,
     feature_names: Array.isArray(value.feature_names) ? value.feature_names.filter(isText) : [],
     feature_version: isText(value.feature_version) ? value.feature_version : undefined,
   };
@@ -63,9 +66,60 @@ export function predictionFrom(value: unknown): Prediction | undefined {
 export function observationFrom(value: unknown): Observation | undefined {
   if (!isRecord(value) || !isDate(value.business_date) || !isRecord(value.features)) return undefined;
   const features = Object.fromEntries(Object.entries(value.features).filter((entry): entry is [string, number] =>
-    isFiniteNumber(entry[1]) && (!Object.hasOwn(featureLabels, entry[0]) || Number.isFinite(entry[1] * 100))));
+    isFiniteNumber(entry[1]) && (!isPercentFeature(entry[0]) || Number.isFinite(entry[1] * 100))));
   return Object.keys(features).length ? { business_date: value.business_date, features } : undefined;
 }
 export function ordered<T extends { business_date: string }>(rows: T[]): T[] {
   return [...new Map(rows.map(row => [row.business_date, row])).values()].sort((a, b) => a.business_date.localeCompare(b.business_date));
+}
+
+export type TodayPrediction = Prediction & {
+  asset_id: string; model_id: string; state_names?: string[]; price_source?: string;
+  indicator_as_of?: string; sentiment_as_of?: string;
+};
+export type ReplayHistory = { model: Model; session: Session; rows: Prediction[] };
+
+export function todayFrom(value: unknown, expectedAsset: string): TodayPrediction | undefined {
+  const row = predictionFrom(value);
+  if (!row || !isRecord(value) || value.asset_id !== expectedAsset || !isText(value.model_id)) return undefined;
+  return {
+    ...row, asset_id: expectedAsset, model_id: value.model_id,
+    state_names: Array.isArray(value.state_names) && value.state_names.every(isText) ? value.state_names : undefined,
+    price_source: isText(value.price_source) ? value.price_source : undefined,
+    indicator_as_of: isDate(value.indicator_as_of) ? value.indicator_as_of : undefined,
+    sentiment_as_of: isDate(value.sentiment_as_of) ? value.sentiment_as_of : undefined,
+  };
+}
+
+export function latestReplay(models: Model[], sessions: Session[], asset: string) {
+  const candidates = new Map(models.filter(m => m.asset_id === asset).map(m => [m.model_id, m]));
+  const session = sessions.filter(s => s.status === 'COMPLETED' && candidates.has(s.model_id))
+    .sort((a, b) => b.end_date.localeCompare(a.end_date) || b.model_id.localeCompare(a.model_id))[0];
+  return session ? { model: candidates.get(session.model_id)!, session } : undefined;
+}
+
+export function regimeCard(today?: TodayPrediction, history?: ReplayHistory) {
+  const last = history?.rows.at(-1);
+  if (today && (!last || today.business_date >= last.business_date)) {
+    // Never attach a previous model's state dictionary or timeline to a new prediction.
+    const matching = history?.model.model_id === today.model_id ? history : undefined;
+    return { latest: today, modelId: today.model_id, today, names: today.state_names ?? matching?.model.state_names, history: matching };
+  }
+  if (!last || !history) return undefined;
+  return { latest: last, modelId: history.model.model_id, today: undefined, names: history.model.state_names, history };
+}
+
+// API run IDs start with a sortable UTC timestamp. Explicit asset links override stored preferences.
+export function preferredModel(models: Model[], asset: string, requestedId: string, storedId: string) {
+  const candidates = models.filter(model => !asset || model.asset_id === asset)
+    .sort((a, b) => b.model_id.localeCompare(a.model_id));
+  const exact = candidates.find(model => model.model_id === requestedId);
+  if (exact || asset) return exact ?? candidates[0];
+  return candidates.find(model => model.model_id === storedId)
+    ?? candidates.find(model => model.asset_id === '沪深300') ?? candidates[0];
+}
+
+export function offlineOnly<T extends { asset_id: string; model_id: string }>(online: Model[], archives: readonly T[]) {
+  return archives.filter(file => !online.some(model =>
+    model.asset_id === file.asset_id || model.model_id === file.model_id));
 }

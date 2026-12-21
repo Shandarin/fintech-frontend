@@ -5,8 +5,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
 import { read } from '../services/replay';
-import { STATIC_MODELS, loadStaticModel, type StaticModel } from '../services/modelOutput';
-import { ordered, modelFrom, sessionFrom, predictionFrom, observationFrom, featureLabels, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
+import { STATIC_MODELS, loadStaticModel } from '../services/modelOutput';
+import { ordered, modelFrom, sessionFrom, predictionFrom, observationFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { percent } from '../lib/format';
@@ -15,11 +15,21 @@ import { PRIMARY_SERIES_COLOR, STATE_COLORS } from '../styles/palette';
 import { readSessionSelection as loadStored, writeSessionSelection as saveStored } from '../lib/sessionStorage';
 
 const sessionKey = 'hs300-replay-session';
-const modelKey = 'market-replay-model';
+const modelKey = 'market-replay-model-v2';
+function readReplayLink() {
+  const query = new URLSearchParams(location.hash.split('?')[1]);
+  return { asset: query.get('asset') ?? '', model: query.get('model') ?? '', session: query.get('session') ?? '' };
+}
+function clearReplayLink() {
+  if (location.hash.includes('?')) history.replaceState(history.state, '', location.hash.split('?')[0]);
+}
+
 const stateColors = STATE_COLORS;
 export default function LiveReplay({ section }: { section: string }): React.ReactElement {
-  const [id, setId] = useState(() => loadStored(sessionKey));
-  const [modelId, setModelId] = useState(() => loadStored(modelKey));
+  const [link, setLink] = useState(readReplayLink);
+  const [id, setId] = useState(() => link.session || (link.asset ? '' : loadStored(sessionKey)));
+  const [modelId, setModelId] = useState('');
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [ready, setReady] = useState(false);
@@ -39,15 +49,23 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const createRequest = useRef<AbortController | undefined>(undefined);
   const sessionRevision = useRef(0);
   const pendingSessions = useRef(new Map<string, Session>());
-  const model = models.find(item => item.model_id === modelId);
-  const staticModel = STATIC_MODELS.find(item => item.model_id === modelId);
+  const archives = offlineOnly(models, STATIC_MODELS);
+  const staticModel = archives.find(item => item.model_id === modelId);
+  const model: Model | undefined = models.find(item => item.model_id === modelId) ?? staticModel;
   const isStatic = Boolean(staticModel);
   const relevantSessions = sessions.filter(item => item.model_id === modelId);
   const session = relevantSessions.find(item => item.session_id === id);
   const isResearch = section === 'features';
   const isReplay = section === '历史回放';
 
-  useEffect(() => () => { createRequest.current?.abort(); }, []);
+  useEffect(() => {
+    const navigate = () => {
+      const next = readReplayLink();
+      setLink(next); setModelId(''); setId(next.session);
+    };
+    window.addEventListener('hashchange', navigate);
+    return () => { createRequest.current?.abort(); window.removeEventListener('hashchange', navigate); };
+  }, []);
   useEffect(() => { setRange({}); setDate(''); setActionError(''); setFeatureKey(isStatic ? 'close' : 'momentum_20d'); }, [modelId, id, isStatic]);
 
   useEffect(() => {
@@ -64,14 +82,11 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         ]);
         if (signal.aborted) return;
         if (!isRecord(status) || typeof status.ready !== 'boolean') throw new Error('Invalid stream status');
-        const apiModels = available.flatMap(item => modelFrom(item) || []);
-        const staticModels: Model[] = STATIC_MODELS.map(item => ({
-          model_id: item.model_id, asset_id: `${item.asset_id}（静态）`,
-          feature_version: item.feature_version, feature_names: item.feature_names,
-        }));
-        const validModels = [...staticModels, ...apiModels];
-        const validSessions = list.flatMap(item => sessionFrom(item) || []);
-        setModels(validModels);
+        const apiModels = available.flatMap(item => modelFrom(item) ?? [])
+          .sort((a, b) => b.model_id.localeCompare(a.model_id));
+        const validSessions = list.flatMap(item => sessionFrom(item) ?? []);
+        setModels(apiModels);
+        setCatalogLoaded(true);
         setReady(status.ready === true);
         // Ignore a list requested before a newly acknowledged creation. Keep its real
         // POST response until a subsequent list has acknowledged that session as well.
@@ -79,19 +94,16 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           for (const item of validSessions) pendingSessions.current.delete(item.session_id);
           setSessions([...new Map([...pendingSessions.current.values(), ...validSessions].map(item => [item.session_id, item])).values()]);
         }
-        setModelId(current => validModels.some(item => item.model_id === current) ? current : (validModels.find(item => item.asset_id === '沪深300') || validModels[0])?.model_id || '');
+        const archives = offlineOnly(apiModels, STATIC_MODELS);
+        setModelId(current => {
+          if (apiModels.some(item => item.model_id === current) || archives.some(item => item.model_id === current)) return current;
+          return preferredModel(apiModels, link.asset, link.model, loadStored(modelKey))?.model_id ?? '';
+        });
         setError('');
       } catch {
         if (!signal.aborted && revision === sessionRevision.current) {
-          const staticModels: Model[] = STATIC_MODELS.map(item => ({
-            model_id: item.model_id, asset_id: `${item.asset_id}（静态）`,
-            feature_version: item.feature_version, feature_names: item.feature_names,
-          }));
-          setModels(staticModels);
           setReady(false);
-          setSessions([]);
-          setModelId(current => staticModels.some(item => item.model_id === current) ? current : staticModels[0]?.model_id || '');
-          setError('回放服务暂时无法连接，已切换至静态模型');
+          setError('回放服务暂时无法连接');
         }
       } finally {
         if (!signal.aborted) timer = setTimeout(refresh, 5000);
@@ -99,30 +111,35 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [reload]);
+  }, [reload, link]);
 
   useEffect(() => {
-    if (!modelId || !models.some(item => item.model_id === modelId)) return;
-    saveStored(modelKey, modelId);
+    if (!staticModel) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setStaticBusy(true);
     setStaticSnapshot(undefined);
-    if (staticModel) {
-      setId('');
-      setStaticBusy(true);
-      const controller = new AbortController();
-      loadStaticModel(staticModel, controller.signal)
-        .then(data => { setStaticSnapshot({ sessionId: data.modelId, rows: data.rows, observations: data.observations }); })
-        .catch(() => { setActionError('静态模型数据加载失败'); })
-        .finally(() => { setStaticBusy(false); });
-      return () => { controller.abort(); };
-    }
+    loadStaticModel(staticModel, signal)
+      .then(data => {
+        if (!signal.aborted) setStaticSnapshot({ sessionId: data.modelId, rows: data.rows, observations: data.observations });
+      })
+      .catch(() => { if (!signal.aborted) setActionError('静态模型数据加载失败'); })
+      .finally(() => { if (!signal.aborted) setStaticBusy(false); });
+    return () => controller.abort();
+  }, [staticModel, reload]);
+
+  useEffect(() => {
+    if (!modelId || isStatic) return;
     setId(current => sessions.some(item => item.session_id === current && item.model_id === modelId)
       ? current : sessions.find(item => item.model_id === modelId)?.session_id || '');
-  }, [modelId, sessions, models, staticModel]);
+  }, [modelId, sessions, isStatic]);
 
+  const selectedSessionId = session?.session_id;
   useEffect(() => {
-    saveStored(sessionKey, id);
     setSnapshot(undefined); setDate(''); setHistoryError(undefined);
-    if (!id) return;
+    if (!selectedSessionId) return;
+    const id = selectedSessionId;
+    saveStored(sessionKey, id);
     const controller = new AbortController();
     const signal = controller.signal;
     let socket: WebSocket | undefined;
@@ -175,9 +192,11 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     // REST remains authoritative, including when a notification was missed.
     const fallback = setInterval(() => { void sync(); }, 5000);
     return () => { controller.abort(); clearTimeout(retry); clearInterval(fallback); if (socket) { socket.onclose = null; socket.close(); } };
-  }, [id, reload]);
+  }, [selectedSessionId, reload]);
 
-  const activeSnapshot = isStatic ? staticSnapshot : (snapshot?.sessionId === id ? snapshot : undefined);
+  const activeSnapshot = isStatic
+    ? (staticSnapshot?.sessionId === modelId ? staticSnapshot : undefined)
+    : (snapshot?.sessionId === selectedSessionId ? snapshot : undefined);
   const allRows = activeSnapshot?.rows ?? [];
   const observations = activeSnapshot?.observations ?? [];
   const dataStart = allRows[0]?.business_date ?? '';
@@ -192,8 +211,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const selectedKey = featureKeys.includes(featureKey) ? featureKey : featureKeys[0] || '';
   const featureSeries = featureRows.filter(row => isFiniteNumber(row.features[selectedKey]));
   const featureValues = featureSeries.map(row => row.features[selectedKey]);
-  const knownPercent = Object.hasOwn(featureLabels, selectedKey);
-  const formatFeature = (value: number) => knownPercent ? percent(value) : value.toLocaleString('zh-CN', { maximumFractionDigits: 6 });
+  const knownPercent = isPercentFeature(selectedKey);
+  const formatFeature = (value: number, key = selectedKey) => isPercentFeature(key) ? percent(value) : value.toLocaleString('zh-CN', { maximumFractionDigits: 6 });
   const selected = rows.find(row => row.business_date === date) || rows.at(-1);
   const dayFeatures = selected ? featureMap.get(selected.business_date) : undefined;
   const probabilities = Array.isArray(selected?.probabilities) ? selected.probabilities : [];
@@ -204,10 +223,10 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const streak = since ? until.filter(row => row.business_date >= since).length : undefined;
   const running = sessions.some(item => ['QUEUED', 'RUNNING', 'PAUSED', 'DRAINING'].includes(item.status));
   const states = [...new Map(rows.map(row => [row.state_id, row.state_name])).entries()];
-  const profileKeys = ['momentum_20d', 'volatility_20d', 'drawdown_60d'].filter(key => rows.some(row => isFiniteNumber(featureMap.get(row.business_date)?.[key])));
+  const profileKeys = featureKeys.filter(key => /(^|_)(momentum_20d|volatility_20d|drawdown_60d)$/.test(key)).slice(0, 3);
 
   async function create() {
-    if (!model || !ready || busy || createRequest.current || running || invalidRange) return;
+    if (!model || isStatic || !ready || busy || createRequest.current || running || invalidRange) return;
     const controller = new AbortController();
     createRequest.current = controller;
     const requestedModel = model.model_id;
@@ -220,7 +239,10 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       sessionRevision.current += 1;
       pendingSessions.current.set(item.session_id, item);
       setSessions(old => [item, ...old.filter(existing => existing.session_id !== item.session_id)]);
-      if (selection.current.modelId === requestedModel) { setId(item.session_id); setDate(''); }
+      if (selection.current.modelId === requestedModel) {
+        clearReplayLink(); saveStored(modelKey, requestedModel);
+        setId(item.session_id); setDate('');
+      }
     } catch (cause) { if (!controller.signal.aborted) setActionError(cause instanceof Error ? cause.message : '回放启动失败'); }
     finally { createRequest.current = undefined; if (!controller.signal.aborted) setBusy(false); }
   }
@@ -228,12 +250,19 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const visibleError = actionError || error || (historyError?.sessionId === id ? historyError.message : '');
 
   return <div className="research-page">
-    {models.length > 0 && <div className="research-controls">
+    {(catalogLoaded || error) && <div className="research-controls">
       <div className="research-controls-fields">
-        <Field label="研究标的"><NativeSelect value={modelId} disabled={busy} onChange={event => { setModelId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
+        <Field label="研究标的"><NativeSelect value={modelId} disabled={busy} onChange={event => {
+          const next = event.target.value;
+          clearReplayLink();
+          if (models.some(item => item.model_id === next)) saveStored(modelKey, next);
+          setModelId(next); setId(''); setRange({}); setDate(''); setActionError('');
+        }}>
+          {!modelId && <option value="" disabled>{link.asset ? link.asset + '暂无在线模型' : '选择研究标的'}</option>}
           {models.map(item => <option key={item.model_id} value={item.model_id}>{item.asset_id}{models.filter(other => other.asset_id === item.asset_id).length > 1 ? ` · ${item.training_end ? item.training_end + ' · ' : ''}${item.model_id.slice(-8)}` : ''}</option>)}
+          {archives.map(item => <option key={item.model_id} value={item.model_id}>{item.asset_id}（静态存档）</option>)}
         </NativeSelect></Field>
-        {(isReplay || isResearch) && relevantSessions.length > 0 && <Field label="回放记录"><NativeSelect value={id} disabled={busy} onChange={event => { setId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
+        {(isReplay || isResearch) && relevantSessions.length > 0 && <Field label="回放记录"><NativeSelect value={id} disabled={busy} onChange={event => { clearReplayLink(); saveStored(modelKey, modelId); setId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
           {relevantSessions.map(item => <option key={item.session_id} value={item.session_id}>{item.start_date} — {item.end_date} · {statusTitle(item.status)}{relevantSessions.some(other => other.session_id !== item.session_id && other.start_date === item.start_date && other.end_date === item.end_date && other.status === item.status) ? ' · ' + item.session_id.slice(-8) : ''}</option>)}
         </NativeSelect></Field>}
         {(isReplay || isResearch) && <><Field label="开始日期"><Input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
@@ -241,8 +270,10 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       </div>
       {isReplay && !isStatic && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
         title={!ready ? '回放服务尚未就绪' : running ? '已有回放任务正在执行' : undefined} onClick={() => { void create(); }}>启动回放</Button>}
-      {isReplay && isStatic && <Badge tone="green">静态数据</Badge>}
+      {isStatic && <Badge tone="amber">{staticBusy ? '读取存档中' : '静态存档'}</Badge>}
     </div>}
+    {!error && catalogLoaded && !model && <p role="status">{link.asset ? '该标的暂无在线模型' : '暂无在线模型'}{archives.length > 0 && '，可手动查看历史存档'}。</p>}
+    {!error && isReplay && model && !isStatic && !ready && <p role="status">回放服务尚未就绪，正在自动重试。</p>}
     {invalidRange && (isReplay || isResearch) && <p role="alert" className="research-error">请选择模型可回放范围内的完整日期区间。</p>}
     {visibleError && <div className="research-error" role="alert"><span>{visibleError}</span><Button variant="ghost" icon="refresh" onClick={() => { setActionError(''); setReload(value => value + 1); }}>重试</Button></div>}
 
@@ -275,13 +306,13 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       <div className="two-col research-columns">
         {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{row.state_name}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>
-          <dl className="key-values research-feature-values">{Object.entries(dayFeatures).filter(([, value]) => isFiniteNumber(value)).map(([key, value]) => <div key={key}><dt>{featureTitle(key)}</dt><dd>{value.toFixed(6)}</dd></div>)}</dl>
-          {probabilities.some(isFiniteNumber) && <div className="replay-probabilities">{probabilities.map((value, index) => isFiniteNumber(value) && <span key={index}><i style={{ background: stateColors[index % stateColors.length] }}/>{states.find(([stateId]) => stateId === index)?.[1] || `状态 ${index}`} <b>{percent(value)}</b></span>)}</div>}
+          <dl className="key-values research-feature-values">{Object.entries(dayFeatures).filter(([, value]) => isFiniteNumber(value)).map(([key, value]) => <div key={key} data-feature={key}><dt>{featureTitle(key)}</dt><dd title={String(value)}>{value.toFixed(6)}</dd></div>)}</dl>
+          {probabilities.some(isFiniteNumber) && <div className="replay-probabilities">{probabilities.map((value, index) => isFiniteNumber(value) && <span key={index}><i style={{ background: stateColors[index % stateColors.length] }}/>{model?.state_names?.[index] || states.find(([stateId]) => stateId === index)?.[1] || `状态 ${index}`} <b>{percent(value)}</b></span>)}</div>}
         </Card>}
       </div>
       {states.length > 0 && <Card title="区间表现" action={<Info label="区间表现口径">按市场状态汇总区间内的交易日；特征展示该状态完整观测的算术平均值。</Info>}>
         <div className="table-scroll"><Table className="data-table"><thead><tr><th>市场状态</th><th className="numeric">交易日数</th>{profileKeys.map(key => <th key={key} className="numeric">{featureTitle(key)}</th>)}</tr></thead>
-          <tbody>{states.map(([stateId, name]) => { const group = rows.filter(row => row.state_id === stateId); return <tr key={stateId}><td><span className="research-state-label"><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span></td><td className="numeric">{group.length}</td>{profileKeys.map(key => { const values = group.map(row => featureMap.get(row.business_date)?.[key]).filter(isFiniteNumber); return <td key={key} className="numeric">{values.length === group.length ? percent(values.reduce((sum, value) => sum + value, 0) / values.length) : null}</td>; })}</tr>; })}</tbody>
+          <tbody>{states.map(([stateId, name]) => { const group = rows.filter(row => row.state_id === stateId); return <tr key={stateId}><td><span className="research-state-label"><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span></td><td className="numeric">{group.length}</td>{profileKeys.map(key => { const values = group.map(row => featureMap.get(row.business_date)?.[key]).filter(isFiniteNumber); return <td key={key} className="numeric">{values.length === group.length ? formatFeature(values.reduce((sum, value) => sum + value, 0) / values.length, key) : null}</td>; })}</tr>; })}</tbody>
         </Table></div>
       </Card>}
     </>}

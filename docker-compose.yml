@@ -1,9 +1,13 @@
-# Frontend-only demonstration. This does NOT start competition backend services.
+# Standalone frontend on an existing backend network. Full stack starts in FinanceTech.
 services:
   frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile.preview
-    ports:
-      - "3000:80"
+    build: .
+    ports: ["127.0.0.1:3000:80"]
     restart: unless-stopped
+    environment:
+      LOCAL_GATEWAY: "1"
+      MARKET_ACCESS_TOKEN: ${MARKET_ACCESS_TOKEN:-}
+networks:
+  default:
+    external: true
+    name: ${REPLAY_NETWORK:-financetech_internal}

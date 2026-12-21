@@ -32,6 +32,9 @@ https://__SITE_HOST__ {
 		uri path_regexp ^/market-ws(/|$) /ws$1
 		reverse_proxy api:8080
 	}
+	handle_path /today-api/* {
+		reverse_proxy regime-today:8085
+	}
 	handle @backend {
 		reverse_proxy api:8080
 	}

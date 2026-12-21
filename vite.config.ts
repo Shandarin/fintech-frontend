@@ -20,7 +20,7 @@ for(const method of ['info','warn','warnOnce','error'] as const){
 }
 export default defineConfig(({mode})=>{
   const env = { ...loadEnv(mode, process.cwd(), ['MARKET_', 'FINTECH_BACKEND_']), ...process.env };
-  const backend = new URL(env.FINTECH_BACKEND_URL || 'http://127.0.0.1:8082');
+  const backend = new URL(env.FINTECH_BACKEND_URL || 'http://127.0.0.1:8080');
   if (!['http:', 'https:'].includes(backend.protocol) || backend.href !== backend.origin + '/') {
     throw new Error('FINTECH_BACKEND_URL must be an HTTP(S) origin without a path or credentials.');
   }

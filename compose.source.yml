@@ -1,8 +1,4 @@
-# docker compose -f docker-compose.yml -f compose.source.yml up -d --build
+# The default Compose file now builds from source.
 services:
   frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        VITE_API_BASE_URL: /api
+    build: .

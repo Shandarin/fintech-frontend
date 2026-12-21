@@ -94,3 +94,62 @@ test('decimal-string daily returns preserve valid and missing values', () => {
     assert.throws(() => normaliseQuoteRows([{...row,daily_return:value}]),/Invalid daily return/);
   }
 });
+
+test('today-only state is visible, retains source and rejects mismatched assets', () => {
+  const row = { asset_id:'bond', model_id:'new', state_id:2, state_name:'C', state_names:['A','B','C'],
+    business_date:'2026-04-15', close:'1.23450', probabilities:[null, 0.25, 0.75],
+    price_source:'yield_curve', indicator_as_of:'2026-04-14', sentiment_as_of:'bad' };
+  assert.equal(replay.todayFrom(row,'other'),undefined);
+  assert.equal(replay.todayFrom({...row,business_date:'2026-02-30'},'bond'),undefined);
+  const card = replay.regimeCard(replay.todayFrom(row,'bond'));
+  assert.equal(card.history,undefined);
+  assert.equal(card.today.price_source,'yield_curve');
+  assert.equal(card.today.indicator_as_of,'2026-04-14');
+  assert.equal(card.today.sentiment_as_of,undefined);
+  assert.equal(card.latest.close,'1.23450');
+  assert.deepEqual(card.latest.probabilities,[null,0.25,0.75]);
+  assert.deepEqual(card.names,['A','B','C']);
+});
+
+test('dashboard fallback is dated, never mixes model versions or replaces newer data', () => {
+  const history = { model:{model_id:'old',state_names:['historical']}, rows:[{business_date:'2026-04-10'}] };
+  assert.equal(replay.regimeCard(),undefined);
+  const fallback = replay.regimeCard(undefined,history);
+  assert.equal(fallback.today,undefined);
+  assert.equal(fallback.latest.business_date,'2026-04-10');
+  const recent = {model_id:'new',business_date:'2026-04-11'};
+  assert.equal(replay.regimeCard(recent,history).history,undefined);
+  assert.equal(replay.regimeCard(recent,history).names,undefined);
+  assert.equal(replay.regimeCard({...recent,model_id:'old'},history).history,history);
+  assert.equal(replay.regimeCard({...recent,business_date:'2026-04-09'},history).today,undefined);
+});
+
+test('asset deep links, latest model, manual choices and live models take priority', () => {
+  const first = {asset_id:'沪深300',model_id:'20261001-1'};
+  const last = {asset_id:'沪深300',model_id:'20261201-1'};
+  const other = {asset_id:'bond',model_id:'20261202-1'};
+  const models = [first,other,last];
+  assert.equal(replay.preferredModel(models,'','',''),last);
+  assert.equal(replay.preferredModel(models,'','',first.model_id),first);
+  assert.equal(replay.preferredModel(models,'沪深300','',other.model_id),last);
+  assert.equal(replay.preferredModel(models,'bond',first.model_id,last.model_id),other);
+  assert.equal(replay.preferredModel(models,'沪深300',first.model_id,other.model_id),first);
+  assert.equal(replay.preferredModel(models,'missing','',''),undefined);
+  const archived = {asset_id:'commodity',model_id:'20261101-1'};
+  assert.deepEqual(replay.offlineOnly(models,[first,{...other,model_id:'old'},archived]),[archived]);
+  const session = { model_id:first.model_id, status:'COMPLETED', end_date:'2026-04-15' };
+  const newer = { ...session, model_id:last.model_id };
+  const sessions = [session, newer, {...newer, status:'FAILED', end_date:'2026-04-16'}];
+  assert.equal(replay.latestReplay(models,sessions,'沪深300').session,newer);
+  assert.equal(replay.latestReplay(models,sessions,'bond'),undefined);
+});
+
+test('all model features are retained and levels are not formatted as returns', () => {
+  const keys = Array.from({length:31},(_,i) => 'dynamic_' + i);
+  const values = Object.fromEntries(keys.map((name,i) => [name,i]));
+  const parsed = replay.observationFrom({business_date:'2026-04-30',features:{...values,missing:null}});
+  assert.deepEqual(parsed.features, values);
+  assert.equal(replay.isPercentFeature('close'),false);
+  assert.equal(replay.isPercentFeature('yield_momentum_20d'),false);
+  assert.equal(replay.isPercentFeature('momentum_20d'),true);
+});

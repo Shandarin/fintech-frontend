@@ -1,55 +1,77 @@
 # 前端部署与本地测试
 
-本文以当前源码和配置为准。前端是独立仓库，所有业务数据均从现有后端读取。没有数据的区块自动隐藏；导航、查询与显示设置仍可使用。应用不提供演示身份或模拟数据。
+## 1. 一键启动完整项目
 
-## 1. 新机器准备
+准备运行中的 Docker Desktop 或 Docker Engine 和 Compose v2.24+，将配套的两个 `dev` 仓库放在同一父目录。Windows 可以在 WSL 2 的 Ubuntu 中操作并开启 Docker Desktop 的 WSL Integration。首次构建需联网下载镜像和依赖，主机无需额外安装 Node.js。
 
-安装 Git、Node.js ≥22.12（含 npm）；使用容器时另装 Docker Desktop 或 Docker Engine 和 Compose。Windows 推荐在 WSL 2 / Ubuntu 中开发，并启用 Docker Desktop 的 WSL Integration。以下命令在前端仓库根目录运行，示例使用 Bash。
+```text
+~/projects/
+├── FinanceTech/
+└── fintech-frontend/
+```
+
+在 **FinanceTech** 目录执行一条启动命令，Compose 会构建前端源码并启动 Nginx、Java API、流处理、模型推理、当日状态等服务。
+
+```bash
+cd ~/projects/FinanceTech
+docker compose up -d --build
+```
+
+打开 [市场总览](http://localhost:3000/)。如需检查启动进度和可用模型，在同一目录执行以下命令。
+
+```bash
+docker compose ps -a
+curl -fsS http://localhost:3000/healthz
+curl -fsS http://localhost:3000/api/v1/health
+curl -fsS http://localhost:3000/api/v1/stream/status
+curl -fsS http://localhost:3000/api/v1/models
+```
+
+`/healthz` 只检查 Nginx 存活。确认 Java API 返回 `UP`、回放服务返回 `ready: true` 后，打开 [市场回放](http://localhost:3000/#/regimes)，选择在线模型及可回放日期区间，点击“启动回放”。应用会创建真实会话。已有会话处于排队、进行、暂停或收尾状态时，需等待该会话结束才能再启动。
+
+### 首次启动能看到什么
+
+- 正式查询使用 `dataset=main`。没有授权数据时部分卡片和表格隐藏，导航和输入控件仍可使用。后端初始化的 `demo` 数据单独存放，前端不会自动改用该数据集。授权导入步骤见后端仓库 `docs/team-setup.md`。
+- `stream-init` 先导入 `FinanceTech/.runtime/streaming/import/` 中的可信模型包（`*.zip`）。若此时仍无模型包，它会从前端 `public/model-output/` 的只读快照提取标普 500 历史收盘价，重新训练可回放的 GMM。回放使用冻结的历史数据。手动选择“静态存档”只能查看已发布记录，不能启动新会话。
+- 总览分别请求 A 股和债券的当日状态。即使尚无回放，也能展示成功返回的状态、概率、价格来源和业务日期。模型包或外部行情不可用时，页面提示对应资产暂不可用并提供重试。有已完成的历史回放时，卡片标注“当日不可用 · 历史回放”和实际日期，否则不显示该卡片。仅有标普 500 模型时，A 股和债券的当日推断仍需补充各自的模型。
+- 本机完整 Compose 使用共享的只读令牌文件或显式设置的 `MARKET_ACCESS_TOKEN`，由本机网关为实时行情、监控和财报 OCR 请求附加凭据。浏览器无需保存长期令牌。外部服务所需的授权、来源校验或配额仍需单独满足。
+
+默认仅绑定本机回环地址。若仓库不在默认位置，可在 `FinanceTech/.env` 设置 `FRONTEND_ROOT` 为前端根目录。`FRONTEND_PORT` 和 `API_PORT` 分别覆盖宿主机的 `3000` 与 `8080`。变更前端端口时，将实际来源一并加入后端 `FRONTEND_ORIGINS`。本地 Compose 管理命令在第 5 节。
+
+## 2. 单独开发前端与后端联调
+
+需要热更新时，保持后端服务运行，另用 Node.js ≥22.12 和 npm 在 **前端仓库** 执行以下命令。
 
 ```bash
 cd ~/projects/fintech-frontend
-node --version
-npm --version
 npm ci
-```
-
-源码需从前端仓库单独获取，后端 FinanceTech 不包含此前端目录。仓库已有 package-lock.json，使用 npm ci 按锁文件安装依赖；首次安装需要访问 npm。
-
-## 2. 本地启动与后端联调
-
-```bash
 npm run dev
 ```
 
-访问 http://localhost:5173 。以终端实际输出为准，端口占用时 Vite 可能选择其他端口。停止服务按 Ctrl+C。
+打开 [Vite 开发服务](http://localhost:5173/)。端口被占用时以终端输出为准。Vite 开发与预览服务、完整 Compose 的 Nginx 使用以下同源入口。
 
-当前 vite.config.ts 同时为开发服务与构建预览配置以下代理：
+| 浏览器路径 | Vite 默认目标 | Docker 网络内目标 | 用途 |
+| --- | --- | --- | --- |
+| `/market-api/` | `http://127.0.0.1:8080/api/` | `http://api:8080/api/` | 市场数据、新闻、指标、日历、监控 |
+| `/market-ws/` | `ws://127.0.0.1:8080/ws/` | `ws://api:8080/ws/` | 实时行情 |
+| `/api/` | `http://127.0.0.1:8080/api/` | `http://api:8080/api/` | 模型、特征与回放 |
+| `/ws/` | `ws://127.0.0.1:8080/ws/` | `ws://api:8080/ws/` | 回放通知 |
+| `/today-api/today` | `http://127.0.0.1:8085/today` | `http://regime-today:8085/today` | A 股当日状态 |
+| `/today-api/today/bond` | `http://127.0.0.1:8085/today/bond` | `http://regime-today:8085/today/bond` | 债券当日状态 |
 
-| 浏览器路径 | 本机目标 | 用途 |
-| --- | --- | --- |
-| /market-api/ | http://127.0.0.1:8082/api/ | 市场数据、新闻、指标、经济日历等 |
-| /market-ws/ | ws://127.0.0.1:8082/ws/ | 实时行情 WebSocket |
-| /api/ | http://127.0.0.1:8082/api/ | 回放等 API |
-| /ws/ | ws://127.0.0.1:8082/ws/ | 回放 WebSocket |
+如果修改了后端 `API_PORT`，在前端本机 `.env.local` 配置 `FINTECH_BACKEND_URL` 为对应的 HTTP(S) 源地址，不带路径或凭据。该变量仅覆盖表中前四条 Java 路由。当日服务独立使用本机 `8085`。本机完整 Compose 还会转发 `/docs`、`/swagger-ui/`、`/v3/api-docs` 和 `/graphql` 到 Java 服务，可从 [API 文档](http://localhost:3000/docs) 核对接口。
 
-后端新机器启动见 FinanceTech 的 docs/team-setup.md。行情和回放共用一个 Java API。本地后端可设置 `API_PORT=8082`，需要回放时再启用 `STREAM_ENABLED=true`。正式数据页面使用 dataset=main，需要授权导入；仅运行后端默认 demo 不会生成 main 数据。真实回放还需要模型包与流处理服务，具体验收见 [沪深300回放联调](hs300-replay.md)，其中旧机器绝对路径必须替换，不能照搬。
-
-可先检查市场数据服务：
-
-```bash
-curl -fsS http://localhost:8082/api/v1/health
-curl -fsS 'http://localhost:8082/api/v1/indicators?dataset=main'
-```
+Vite 无法直接读取 Compose 内部令牌卷。单独联调受保护的接口时，为 Vite 和 Java 配置同一个服务端 `MARKET_ACCESS_TOKEN`，或在前端 `.env.local` 配置 `MARKET_ACCESS_TOKEN_FILE`，指向含 `MARKET_ACCESS_TOKEN=...` 的本机私有环境文件。修改后重启 Vite。请勿提交令牌或把它写入浏览器可见的 `VITE_` 变量。
 
 ### 通过 SSH 连接阿里云 dev 后端
 
-远端 Java API 默认监听服务器的 `127.0.0.1:8080`。用本机 `18082` 建 SSH 隧道，便可继续使用 `8082` 上的本地后端。第一条命令在独立的 PowerShell 窗口执行，并在联调期间保持窗口开启。将 `SSH_USER@SERVER_IP` 替换成服务器的登录账号和公网地址，按需要添加 `-i` 指定本机密钥。
+远端 Java API 默认监听服务器的 `127.0.0.1:8080`。用本机 `18082` 建 SSH 隧道，可保留 `8080` 上的本地后端。第一条命令在独立的 PowerShell 窗口执行，并在联调期间保持窗口开启。将 `SSH_USER@SERVER_IP` 替换成服务器的登录账号和公网地址，按需要添加 `-i` 指定本机密钥。
 
 ```powershell
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18082:127.0.0.1:8080 SSH_USER@SERVER_IP
 ```
 
-再在前端仓库的 PowerShell 窗口启动：
+在前端仓库的另一个 PowerShell 窗口中检查隧道并启动 Vite。
 
 ```powershell
 curl.exe -fsS http://127.0.0.1:18082/api/v1/health
@@ -57,7 +79,7 @@ $env:FINTECH_BACKEND_URL = 'http://127.0.0.1:18082'
 npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-打开 `http://127.0.0.1:5173`，并通过 `http://127.0.0.1:5173/api/v1/health` 检查 Vite 代理。四条路径共用 `FINTECH_BACKEND_URL`，也可以把它放在前端忽略提交的 `.env.local`。测试受保护的实时行情时，按 README 配置服务端的 `MARKET_ACCESS_TOKEN` 或 `MARKET_ACCESS_TOKEN_FILE`。
+打开 `http://127.0.0.1:5173`，并通过 `http://127.0.0.1:5173/api/v1/health` 检查 Vite 代理。这条隧道仅连接远端 Java API。当日状态请求仍会访问本机 `8085`。如需联调同一远端的当日服务，先确认该服务在远端回环地址可用，并在本机 `8085` 空闲时为 SSH 命令再添加 `-L 127.0.0.1:8085:127.0.0.1:8085`。
 
 如果 5173 已被占用，可以关闭旧的 Vite 进程，或添加 --port 指定其他端口。使用其他端口测试 WebSocket 时，把前端的实际 Origin 加入后端 FRONTEND_ORIGINS。
 
@@ -99,12 +121,12 @@ Linux 若缺少浏览器系统依赖，可按 Playwright 的提示安装依赖�
 
 ### 阿里云 dev 同机发布
 
-前端的 [dev workflow](../.github/workflows/deploy-dev.yml) 在推送 `dev` 后测试、构建并通过 SSH 上传 `dist/`。每次上传到独立目录，检查首页文件后切换 `/var/www/financetech-dev/current`。Caddy 公开提供网页和 Java API，支持监控管理和回放操作，并转发 WebSocket、OpenAPI 文档和 Actuator。Java 的 8080 端口继续绑定回环地址。适用接口和 WebSocket 保留后端原有的令牌和来源校验。部署后端时，将前端的 HTTPS 地址加入后端 .env 的 FRONTEND_ORIGINS，保留原有地址并用逗号分隔。
+前端的 [dev workflow](../.github/workflows/deploy-dev.yml) 在推送 `dev` 后测试、构建并通过 SSH 上传 `dist/`。每次上传到独立目录，检查首页文件后切换 `/var/www/financetech-dev/current`。Caddy 在 `financetech-dev_internal` 网络中向 `api:8080` 转发 Java API、WebSocket、OpenAPI 和 Actuator，向 `regime-today:8085` 转发去掉 `/today-api` 前缀后的请求。Java 的宿主机端口继续绑定回环地址。公开 Caddy 配置不会自动注入本机网关令牌，受保护的实时行情与监控仍需鉴权。部署后端时，将前端的 HTTPS 地址加入后端 .env 的 FRONTEND_ORIGINS，保留原有地址并用逗号分隔。
 
 1. 前端与后端使用同名 Variables `ALIYUN_SSH_HOST`、`ALIYUN_SSH_USER` 和 Secrets `ALIYUN_SSH_KEY`、`ALIYUN_SSH_KNOWN_HOSTS`。现有仓库分属两个个人账号，在前端仓库的 **Settings → Secrets and variables → Actions** 填入同一组值。如果将来两个仓库归同一 GitHub 组织管理，可用组织级配置授权给这两个仓库。
 2. 服务器沿用后端使用的 x86_64 Linux 和 Docker。部署账号需要能运行 Docker，首次创建站点目录需要 root 或允许通过 `sudo -n install` 创建该目录。保留云防火墙 TCP 80 和 443，用于 IP 证书验证和 HTTPS。
 3. 首次发布时，服务器从 Docker Hub 按固定 digest 拉取 Caddy。工作流使用 `ALIYUN_SSH_HOST` 生成 [Caddy 配置](../deploy/Caddyfile.dev)。已有镜像直接复用，证书保存在独立 Docker 卷。
-4. 发布成功后，通过 HTTPS 访问 `ALIYUN_SSH_HOST` 配置的地址。工作流验证首页与本次构建一致，并检查市场资产、健康状态及监控计划预览接口。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
+4. 发布成功后，通过 HTTPS 访问 `ALIYUN_SSH_HOST` 配置的地址。工作流验证首页与本次构建一致，并检查市场资产、健康状态及监控计划预览接口。计划预览返回 `401 UNAUTHORIZED` 或 `503 DISABLED` 时工作流也接受该转发结果，仍需在有权限的环境中单独验证规则创建和触发。检查 Java 服务时，在服务器上运行 `curl -fsS http://127.0.0.1:8080/api/v1/health`。另需确认后端已启动 `regime-today` 且提供对应模型，分别检查 `/today-api/today` 与 `/today-api/today/bond` 的响应。若公网证书尚未签发，可用 `docker logs --tail 50 financetech-dev-caddy` 查看进度。
 
 旧发布保存在 `releases/`，可按需删除已确认无需回滚的版本。
 
@@ -117,7 +139,7 @@ npm run build
 
 将 dist/ 的内容部署到静态托管平台，站点根目录应直接包含 index.html。Cloudflare Pages 可使用构建命令 npm run build、输出目录 dist、Node ≥22.12。页面使用 Hash 路由。
 
-静态平台不会执行 Vite 代理。需要在网关提供 /market-api/、/api/ 和 /ws/ 的转发，映射与第2节一致；HTTPS 页面对应使用 HTTPS/WSS。仅上传 dist 或填写 VITE_API_BASE_URL，不能自动接通所有真实页面。
+静态平台不会执行 Vite 代理。请在网关按第 2 节配置全部 HTTP 和 WebSocket 路由，包括 `/market-ws/` 和 `/today-api/`。HTTPS 页面对应使用 HTTPS/WSS。仅上传 `dist/` 或填写 `VITE_API_BASE_URL` 无法接通所有接口。
 
 已有 dist 时可本地查看静态文件：
 
@@ -127,53 +149,41 @@ node scripts/serve.mjs
 
 访问 http://localhost:4173；该服务只监听本机，不提供 API 代理。dist 缺失时先构建。单文件 RegimeLab-preview.html 也可直接打开，但浏览器可能限制 file:// 存储。
 
-## 5. Docker 部署
+## 5. Docker 管理与独立前端
 
-默认运行仓库中已有的 dist，不会自动把最新源码编译进去：
+完整项目在 `FinanceTech` 目录管理。排查问题时先查看相关服务日志。
 
 ```bash
+cd ~/projects/FinanceTech
+docker compose logs --tail 100 frontend api stream-init stream-controller model-inference regime-today
+```
+
+需要停止完整环境时，在该目录执行 `docker compose down`。保留持久卷以免丢失本地数据和凭据。
+
+如果已有独立运行的后端网络，且本机 `3000` 未被占用，可以单独启动前端容器。此方式只启动 Nginx 与网页，要求现有网络能解析 `api:8080` 和 `regime-today:8085`。默认网络名为 `financetech_internal`，可用 `REPLAY_NETWORK` 覆盖。独立前端没有挂载后端的令牌卷，使用受保护接口时需另行提供与后端一致的 `MARKET_ACCESS_TOKEN`。
+
+```bash
+cd ~/projects/fintech-frontend
 docker compose up -d --build
 docker compose ps
 curl -fsS http://localhost:3000/healthz
+curl -fsS http://localhost:3000/api/v1/health
 ```
 
-访问 http://localhost:3000 。该配置使用 Dockerfile.preview 和 deploy/nginx.conf，/api/ 与 /graphql 返回 501，未配置市场数据及 WebSocket 代理，适用于静态预览。
-
-从源码构建：
-
-```bash
-docker compose -f docker-compose.yml -f compose.source.yml up -d --build
-```
-
-此配置仍使用默认预览 Nginx，不会自动连接后端。当前 Dockerfile 使用 npm install，并只复制部分 TypeScript 配置；容器构建与本机 npm ci 流程不同，发布前必须实际验证镜像构建。
-
-仓库另有真实联调配置：
-
-```bash
-docker compose -f deploy/replay.compose.yml up -d --build
-```
-
-此配置通过 financetech_internal 网络访问 financetech-api-1:8080。可用 REPLAY_NETWORK 指定后端网络。此入口绑定 127.0.0.1:3000，仅供本机访问。不能在新机器尚未准备后端网络时直接使用。
-
-查看日志与停止（使用启动时同一组 Compose 文件）：
-
-```bash
-docker compose logs --tail 100 frontend
-docker compose down
-# 回放联调配置的停止方式：
-docker compose -f deploy/replay.compose.yml down
-```
+前端仓库默认 `Dockerfile` 使用 `npm ci` 和 `npm run build` 从源码构建。`compose.source.yml` 可省略，旧入口 `deploy/replay.compose.yml` 复用同一配置。仅在明确选用 `Dockerfile.preview` 时才会直接复制仓库内的 `dist/`。停止独立前端时在前端目录执行 `docker compose down`。
 
 ## 6. 常见问题
 
 | 现象 | 检查方式 |
 | --- | --- |
-| npm ci 失败 | 核对 Node 版本、npm 网络与锁文件；不要通过删除锁文件绕过问题 |
-| 页面可打开，接口失败 | 检查后端端口、Vite/Nginx 代理和浏览器 Network 响应 |
-| 正式数据为空 | 确认已导入 main；demo 数据集与 main 分开 |
-| Docker 返回 501 | 默认配置没有接入后端，按联调配置准备网络和代理 |
-| 更新源码后页面仍旧 | 默认 Docker 使用已有 dist；重新构建产物或使用源码构建模式 |
-| 静态部署接口返回 HTML/404 | 静态平台未配置 API 代理，不能把首页回退当作 API 响应 |
-| WebSocket 断开 | 检查 /ws/ 转发、Upgrade 请求头和 HTTPS/WSS 是否匹配 |
+| `npm ci` 失败 | 核对 Node.js 版本、npm 网络与锁文件，保留仓库锁文件 |
+| 找不到构建目录或初始化模型失败 | 核对两个仓库的相对位置、`FRONTEND_ROOT`、`public/model-output/` 和 `stream-init` 日志 |
+| `/healthz` 返回正常，接口却失败 | 分别检查 `/api/v1/health`、`/api/v1/stream/status` 和对应代理路径。独立部署时检查 Docker 网络 |
+| 正式数据为空 | 确认授权数据已导入 `main`，检查实际查询条件和日期 |
+| 无法启动回放 | 确认选择在线模型、区间有效、服务已就绪且没有进行中或暂停的回放 |
+| 当日状态不可用 | 检查对应模型、上游行情或收益率曲线、`regime-today` 日志及两条当日代理路径 |
+| 行情或监控返回 401、403 或 503 | 按当前部署方式检查服务端令牌、允许的前端来源和响应中的错误码 |
+| 静态部署接口返回 HTML 或 404 | 确保网关优先匹配 API 路由，避免请求落到静态首页 |
+| WebSocket 断开 | 检查 `/ws/`、`/market-ws/`、Upgrade 请求头、允许来源及 HTTPS/WSS 是否匹配 |
 
 比赛源数据保持只读，不能复制进前端仓库或测试夹具。

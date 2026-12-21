@@ -1,0 +1,13 @@
+#!/bin/sh
+# The loopback Compose gateway is the only deployment that opts in to injection.
+export LOCAL_BEARER=""
+if [ "${LOCAL_GATEWAY:-}" = 1 ]; then
+    token="${MARKET_ACCESS_TOKEN:-}"
+    if [ -z "$token" ] && [ -s /gateway/market ]; then token=$(cat /gateway/market); fi
+    case "$token" in
+        "") ;;
+        *[!A-Za-z0-9._~+=/-]*) echo "Invalid market token format" >&2; exit 1 ;;
+        *) export LOCAL_BEARER="Bearer $token" ;;
+    esac
+fi
+export NGINX_ENVSUBST_FILTER='^LOCAL_BEARER$'

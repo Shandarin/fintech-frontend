@@ -20,12 +20,15 @@ test('dashboard widgets: safe IDs, stable insertion and no duplicates', () => {
   assert.deepEqual(dashboard.addDashboardWidget([], 'unregistered'),[]);
 });
 test('dashboard widgets: drag drop and accessible keyboard reordering', () => {
-  const input = ['benchmarks','performance','regime','documents'];
-  assert.deepEqual(dashboard.moveDashboardWidget(input,'documents','performance'),['benchmarks','documents','performance','regime']);
-  assert.deepEqual(dashboard.shiftDashboardWidget(input,'performance',1),['benchmarks','regime','performance','documents']);
-  assert.deepEqual(dashboard.shiftDashboardWidget(input,'performance',-1),['performance','benchmarks','regime','documents']);
+  const cards = ['regime-a-share','regime-bond','regime-commodity','regime-global'];
+  const input = ['benchmarks','performance',...cards,'documents'];
+  assert.deepEqual(dashboard.sanitizeDashboardWidgets(['benchmarks','performance','regime','regime-bond','documents']), input);
+  assert.deepEqual(dashboard.sanitizeDashboardWidgets(['regime-global','regime','regime']), ['regime-global',...cards.slice(0,3)]);
+  assert.deepEqual(dashboard.moveDashboardWidget(input,'documents','performance'),['benchmarks','documents','performance',...cards]);
+  assert.deepEqual(dashboard.shiftDashboardWidget(input,'performance',1),['benchmarks','regime-a-share','performance',...cards.slice(1),'documents']);
+  assert.deepEqual(dashboard.shiftDashboardWidget(input,'performance',-1),['performance','benchmarks',...cards,'documents']);
   assert.deepEqual(dashboard.shiftDashboardWidget(input,'benchmarks',-1),input);
-  assert.deepEqual(dashboard.moveDashboardWidget(input,'unknown','regime'),input);
+  assert.deepEqual(dashboard.moveDashboardWidget(input,'unknown','regime-a-share'),input);
 });
 test('dashboard preferences: ignore retired demo cards and preserve a deliberate empty dashboard', () => {
   localStore({ [storage.STORAGE_KEY]: JSON.stringify({schema:2,widgets:['trend','state','heatmap','alerts'],prefs:{compact:true,positiveGreen:true}}) });
@@ -45,19 +48,19 @@ test('dashboard preferences: upgrade the stored old default once', () => {
   localStore({ [storage.STORAGE_KEY]: JSON.stringify({dashboardVersion:1,widgets:oldDefault}) });
   const state = storage.readState();
   assert.deepEqual(state.widgets,dashboard.DEFAULT_DASHBOARD_WIDGETS);
-  assert.equal(state.widgets.length,9);
+  assert.deepEqual(state.widgets.filter(id=>id.startsWith('regime-')), ['regime-a-share','regime-bond','regime-commodity','regime-global']);
 
   state.widgets = oldDefault;
   state.watchlist = ['asset-1'];
   state.watchGroups = [{ name: 'Custom', ids: ['asset-1'] }];
   assert.equal(storage.writeState(state),true);
-  assert.deepEqual(storage.readState().widgets,oldDefault);
+  assert.deepEqual(storage.readState().widgets,dashboard.sanitizeDashboardWidgets(oldDefault));
   assert.deepEqual(storage.readState().watchGroups, state.watchGroups);
 });
 test('dashboard preferences: selected IDs and order survive reload, malformed IDs ignored', () => {
   localStore();
   const starting = storage.readState();
-  assert.deepEqual(starting.widgets, dashboard.DASHBOARD_WIDGETS.map(widget => widget.id));
+  assert.deepEqual(starting.widgets, dashboard.DEFAULT_DASHBOARD_WIDGETS);
   starting.widgets = ['tools','documents','benchmarks'];
   storage.writeState(starting);
   assert.deepEqual(storage.readState().widgets,['tools','documents','benchmarks']);

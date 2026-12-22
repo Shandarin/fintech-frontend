@@ -7,11 +7,11 @@ import { Icon } from '../components/Icon';
 import { downloadFile } from '../lib/files';
 import { pages } from '../services/pagedApi';
 import { REGIME_WIDGET_ASSETS, historyRows, loadReplays } from '../features/replay/heatmap';
-import { regimeName, regimeProbability, regimeCard, todayFrom, type ReplayHistory, type TodayPrediction } from '../features/replay/model';
+import { regimeName, regimeProbability, regimeExplanation, riskWatchStatus, regimeCard, todayFrom, type ReplayHistory, type TodayPrediction } from '../features/replay/model';
 import { isFiniteNumber } from '../lib/validation';
 import { requestJson } from '../services/httpClient';
 import { DocDetail } from '../features/documents/Documents';
-import { numberZh, signedPercent } from '../lib/format';
+import { numberZh, percent, signedPercent } from '../lib/format';
 import { OVERVIEW_DOCUMENT_TYPE_LABELS } from '../features/documents/model';
 import { hasQuoteValue, normaliseQuoteRows } from '../features/market/quotes';
 import { MARKET_SHORTCUTS } from '../config/navigation';
@@ -252,8 +252,8 @@ export default function Overview(): React.ReactElement {
               {assetId}，{source}，{latest.business_date}。模型 {modelId}。
               {today && id === 'regime-a-share' && '同时使用中证500和创业板指。'}
               {today && id === 'regime-bond' && '同时使用1年、5年及30年期国债收益率。'}
-              {(id === 'regime-commodity' || id === 'regime-global') && '按训练期相对动量由低到高，依次显示为熊市、震荡、牛市。'}
-              百分比表示模型对当前状态的归属概率。
+              {regimeExplanation(history?.model.feature_version)}
+              {latest.risk_watch && `回撤按近 ${latest.risk_watch.window} 日最高收盘价计算，当日警戒线为 ${percent(latest.risk_watch.threshold)}，风险线为 ${percent(latest.risk_watch.limit)}。临界观察仅提示回撤扩大，无法确定后续涨跌。`}
               {recent.length > 0 && `时间线展示最近 ${recent.length} 个回放交易日。`}
             </Info>}>
               <div className="card-inner dashboard-state">
@@ -282,6 +282,10 @@ export default function Overview(): React.ReactElement {
                 </div>}
                 {values.length > 1 && <div className="state-spark" aria-label={`最近${REGIME_TIMELINE_DAYS}个观测日走势`}><Sparkline values={values} positive={tone === 'bull'} height={48}/></div>}
                 {recent.length > 0 && <div className="state-timeline" aria-label={`近${REGIME_TIMELINE_DAYS}日历史状态变化`}>{recent.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${regimeName(row.state_name)}`} className={`state-tick state-tick-${stateTone(row.state_name)}`}/>)}</div>}
+                {latest.risk_watch && <div className="regime-risk-watch" data-event={latest.risk_watch.event}>
+                  <span>{latest.risk_watch.window} 日回撤 {percent(latest.risk_watch.drawdown)}</span>
+                  <span>临界观察 · {riskWatchStatus(latest.risk_watch)}</span>
+                </div>}
                 {latest.warning?.active && <div className="regime-cutoffs">
                   <span>{latest.warning.event ? '涨幅异常观察' : '涨幅仍处高位'} · {latest.warning.window} 日</span>
                   <span>阈值 {latest.warning.score.toFixed(2)} 倍</span>

@@ -7,7 +7,7 @@ import { TimeChart } from '../components/charts';
 import { read } from '../services/replay';
 import { STATIC_MODELS, loadStaticModel } from '../services/modelOutput';
 import { watchReplay } from '../services/replayStream';
-import { regimeName, regimeProbability, modelFrom, sessionFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
+import { regimeName, regimeProbability, regimeExplanation, riskWatchStatus, modelFrom, sessionFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { percent } from '../lib/format';
@@ -26,6 +26,43 @@ function clearReplayLink() {
 }
 
 const stateColors = STATE_COLORS;
+function RiskHistory({rows, selected, onSelect}: {
+  rows: Snapshot['rows']; selected: Snapshot['rows'][number]; onSelect: (date: string) => void;
+}) {
+  const events = rows.flatMap(row => row.risk_watch?.event
+    ? [{ day: row.business_date, watch: row.risk_watch }] : []);
+  const current = selected.risk_watch;
+  const watch = current ?? events[0]?.watch;
+  if (!watch) return null;
+  return <Card title="回撤临界观察" action={<Info label="回撤临界观察口径">
+    以近 {watch.window} 个交易日最高收盘价计算回撤。警戒线随此前波动调整。回撤扩大并达到警戒线、尚未达到 {percent(watch.limit)} 风险线时，当轮首次触发后冷却 {watch.cooldown} 个交易日。观察信号无法确定后续是否继续下跌。
+  </Info>}>
+    {current && <div className="replay-risk-status">
+      <span>{selected.business_date}</span>
+      <span>回撤 {percent(current.drawdown)}</span>
+      <span>警戒线 {percent(current.threshold)}</span>
+      <strong>{riskWatchStatus(current)}</strong>
+    </div>}
+    {events.length === 0 ? <div className="card-inner">本区间无新增观察信号</div> :
+      <div className="table-scroll research-detail-table">
+        <Table className="data-table" aria-label="回撤临界观察记录">
+          <thead><tr>
+            <th>首次触发日</th><th className="numeric">{watch.window} 日回撤</th>
+            <th className="numeric">当日警戒线</th><th className="numeric">风险线</th>
+          </tr></thead>
+          <tbody>{events.reverse().map(({day, watch}) =>
+            <tr key={day} data-risk-watch={day}>
+              <td><button className="text-link" type="button" aria-current={day === selected.business_date ? 'date' : undefined}
+                onClick={() => onSelect(day)}>{day}</button></td>
+              <td className="numeric" title={String(watch.drawdown)}>{percent(watch.drawdown)}</td>
+              <td className="numeric" title={String(watch.threshold)}>{percent(watch.threshold)}</td>
+              <td className="numeric" title={String(watch.limit)}>{percent(watch.limit)}</td>
+            </tr>)}</tbody>
+        </Table>
+      </div>}
+  </Card>;
+}
+
 function RallyHistory({rows, onSelect}: {rows: Snapshot['rows']; onSelect: (date: string) => void}) {
   const events = rows.filter(row => row.warning?.event);
   const last = rows.at(-1)?.warning;
@@ -67,6 +104,11 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
   const [rate, setRate] = useState(5);
   const [date, setDate] = useState('');
+  const quoteHeader = useRef<HTMLDivElement>(null);
+  function inspectObservation(day: string) {
+    setDate(day);
+    quoteHeader.current?.scrollIntoView?.({block: 'center'});
+  }
   const [featureKey, setFeatureKey] = useState('momentum_20d');
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const selection = useRef({ modelId, id }); selection.current = { modelId, id };
@@ -278,8 +320,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
 
     {isReplay && selected && <>
       <Card className="replay-main-card">
-        <div className="replay-quote-head">
-          <div><span className="research-eyebrow">{model?.asset_id}</span><h2 title={selected.close}>{Number(selected.close).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</h2><Badge tone="amber">{regimeName(selected.state_name)}</Badge></div>
+        <div className="replay-quote-head" ref={quoteHeader}>
+          <div><span className="research-eyebrow">{model?.asset_id}</span><h2 title={selected.close}>{Number(selected.close).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</h2><Badge tone="amber">{regimeName(selected.state_name)}</Badge> <Info label="市场状态与概率口径">{regimeExplanation(model?.feature_version)}</Info></div>
           <Field label="交易日期"><NativeSelect value={rows.some(row => row.business_date === date) ? date : ''} onChange={event => setDate(event.target.value)}>
             <option value="">最新交易日</option>{rows.map(row => <option key={row.business_date}>{row.business_date}</option>)}
           </NativeSelect></Field>
@@ -294,7 +336,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         {streak !== undefined && <Stat label="连续交易日" value={streak}/>}
         <Stat label="区间状态切换" value={Math.max(0, changes.length - 1)}/>
       </div>
-      <RallyHistory rows={rows} onSelect={setDate}/>
+      <RiskHistory rows={rows} selected={selected} onSelect={inspectObservation}/>
+      <RallyHistory rows={rows} onSelect={inspectObservation}/>
       <div className="two-col research-columns">
         {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{regimeName(row.state_name)}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>

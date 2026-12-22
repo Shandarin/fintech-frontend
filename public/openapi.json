@@ -3697,6 +3697,10 @@
           "warning": {
             "$ref": "#/components/schemas/RallyWatch",
             "description": "Optional training-calibrated rally observation. A score of one is the trigger threshold."
+          },
+          "risk_watch": {
+            "$ref": "#/components/schemas/RiskWatch",
+            "description": "Optional CSI 300 drawdown watch. An event precedes a possible 5% breach."
           }
         }
       },
@@ -3714,6 +3718,58 @@
           },
           "next_cursor": {
             "type": "string"
+          }
+        }
+      },
+      "RiskWatch": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "enum": [
+              "pre-breach-v1"
+            ]
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "close"
+            ]
+          },
+          "window": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trailing observations, including today",
+            "example": 20
+          },
+          "drawdown": {
+            "type": "number",
+            "format": "double",
+            "description": "Positive fractional drawdown from the trailing peak"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "Fractional watch threshold using previous-day volatility"
+          },
+          "limit": {
+            "type": "number",
+            "format": "double",
+            "description": "Fractional drawdown limit",
+            "example": 0.05
+          },
+          "breached": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "event": {
+            "type": "boolean"
+          },
+          "cooldown": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

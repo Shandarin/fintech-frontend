@@ -5,7 +5,8 @@
 .regime-mode-options { display: inline-flex; padding: 3px; gap: 2px; background: #f1f3f5; border-radius: 8px; }
 .regime-mode-options .btn { font-size: 12px; font-weight: 500; height: 28px; padding: 0 10px; color: #526270; border-radius: 6px; }
 .regime-mode-options .btn[aria-pressed="true"] { color: #c43d06; background: #fff; box-shadow: 0 1px 3px #1725361a; }
-.regime-cutoffs { display: flex; flex-wrap: wrap; gap: 2px 10px; color: #576674; font-size: 11px; margin-top: 4px; }
+.regime-risk-watch[data-event="true"] { color: var(--accent); font-weight: 600; }
+.regime-risk-watch, .regime-cutoffs { display: flex; flex-wrap: wrap; gap: 2px 10px; color: #576674; font-size: 11px; margin-top: 4px; }
 @media (max-width: 820px) {
   .regime-mode { order: 3; width: 100%; }
 }

@@ -62,7 +62,44 @@ export function rallyWatch(value: unknown): RallyWatch | undefined {
     change: value.change, score: value.score, active: value.active, event: value.event, cooldown: value.cooldown };
 }
 
-export type Prediction = { warning?: RallyWatch; state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
+export type RiskWatch = {
+  version: 'pre-breach-v1'; metric: 'close'; window: 20; drawdown: number; threshold: number;
+  limit: number; breached: boolean; active: boolean; event: boolean; cooldown: 30;
+};
+
+export function riskWatch(value: unknown): RiskWatch | undefined {
+  // The backend converts log drawdowns to fractions. Its 5% limit can be
+  // 0.050000000000000044. Preserve the original values and authoritative flags.
+  const tolerance = 1e-12;
+  if (!isRecord(value) || value.version !== 'pre-breach-v1' || value.metric !== 'close' ||
+      value.window !== 20 || value.cooldown !== 30 ||
+      !isFiniteNumber(value.limit) || Math.abs(value.limit - .05) > tolerance ||
+      !isFiniteNumber(value.threshold) || value.threshold <= 0 || value.threshold > value.limit + tolerance ||
+      !isFiniteNumber(value.drawdown) || value.drawdown < 0 || value.drawdown > 1 ||
+      typeof value.breached !== 'boolean' || typeof value.active !== 'boolean' || typeof value.event !== 'boolean' ||
+      (value.breached ? value.drawdown < value.limit - tolerance : value.drawdown > value.limit + tolerance) ||
+      (value.active && (value.breached || value.drawdown < value.threshold - tolerance)) ||
+      (value.event && !value.active)) return undefined;
+  return { version: value.version, metric: value.metric, window: value.window, drawdown: value.drawdown,
+    threshold: value.threshold, limit: value.limit, breached: value.breached,
+    active: value.active, event: value.event, cooldown: value.cooldown };
+}
+
+export function riskWatchStatus(watch: RiskWatch): string {
+  if (watch.breached) return '已达风险线';
+  if (watch.event) return '首次触发';
+  if (watch.active) return '临界区回撤扩大';
+  return '无新增信号';
+}
+
+export function regimeExplanation(featureVersion?: string): string {
+  if (featureVersion === 'commodity-v1' || featureVersion === 'global-equity-v1') {
+    return 'GMM 按训练期 20 日动量为三个簇排序。熊市、震荡、牛市分别对应短期动量较低、中等和较高的簇。状态旁的百分比为当前观测的簇归属概率，不能据此判断长期牛熊或未来涨跌。';
+  }
+  return '状态旁的百分比表示模型对当前状态归属的相对支持度，无法用来判断下个交易日的涨跌。';
+}
+
+export type Prediction = { warning?: RallyWatch; risk_watch?: RiskWatch; state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
 export type Observation = { business_date: string; features: Record<string, number> };
 export type Snapshot = { sessionId: string; rows: Prediction[]; observations: Observation[] };
 // A price level is not a return. New model features default to the API's own units.
@@ -110,8 +147,10 @@ export function predictionFrom(value: unknown): Prediction | undefined {
     ? value.probabilities
     : [value.probability_0, value.probability_1, value.probability_2];
   const warning = rallyWatch(value.warning);
+  const risk = riskWatch(value.risk_watch);
   return {
     ...(warning ? { warning } : {}),
+    ...(risk ? { risk_watch: risk } : {}),
     business_date: value.business_date, close, state_id: value.state_id, state_name: value.state_name,
     // Preserve vector indices when an individual probability is missing or invalid.
     probabilities: probs.map(item =>

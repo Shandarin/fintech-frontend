@@ -145,3 +145,43 @@ test('rally observations distinguish a crossing from ongoing pressure and absent
   for (const value of [null,{...observation,score:0},{...observation,metric:'price'},{...observation,change:NaN}])
     assert.equal(predictionFrom({...state,warning:value}).warning,undefined);
 });
+
+test('pre-breach watches preserve source precision across replay, WS and today, independently of rallies', () => {
+  const {predictionFrom, todayFrom, riskWatchStatus} = require('../.test-build/src/features/replay/model.js');
+  const risk = {version:'pre-breach-v1',metric:'close',window:20,drawdown:.03589,threshold:.024,
+    limit:.050000000000000044,active:true,event:true,breached:false,cooldown:30};
+  const warning = {version:'rally-reversal-v1',window:20,metric:'close',active:false,event:false,
+    cooldown:30,change:-.019,score:-.1};
+  const item = {...row,asset_id:'沪深300',model_id:'M',session_id:'S',event_id:'D',risk_watch:risk,warning};
+  assert.deepEqual(todayFrom(item,'沪深300').risk_watch,risk);
+  assert.deepEqual(predictionFrom(item).warning,warning);
+  const fresh = replayUpdate({type:'regime_update',event_id:'D',item},session,new Set());
+  assert.deepEqual(fresh.row.risk_watch,risk);
+  assert.equal(riskWatchStatus(fresh.row.risk_watch),'首次触发');
+  const continuing = {...risk,event:false};
+  assert.equal(riskWatchStatus(predictionFrom({...item,risk_watch:continuing}).risk_watch),'临界区回撤扩大');
+  const inactive = {...continuing,active:false,drawdown:0};
+  assert.equal(riskWatchStatus(predictionFrom({...item,risk_watch:inactive}).risk_watch),'无新增信号');
+  const reached = {...inactive,drawdown:.05,breached:true};
+  assert.equal(riskWatchStatus(predictionFrom({...item,risk_watch:reached}).risk_watch),'已达风险线');
+  for (const risk_watch of [null, undefined, {...risk,version:'unknown'}, {...risk,metric:'yield'},
+    {...risk,window:19}, {...risk,cooldown:0}, {...risk,drawdown:0}, {...risk,drawdown:NaN},
+    {...risk,drawdown:-.01}, {...risk,drawdown:.08}, {...risk,threshold:null}, {...risk,threshold:.06},
+    {...risk,limit:5}, {...risk,active:false}, {...risk,breached:true}, {...reached,active:true},
+    {...reached,event:true}, {...reached,drawdown:0}]) {
+    const parsed = predictionFrom({...item,risk_watch});
+    assert.equal(parsed.risk_watch,undefined);
+    assert.deepEqual(parsed.warning,warning);
+    assert.equal(parsed.state_name,item.state_name);
+  }
+});
+
+test('short-horizon cluster interpretation is scoped to the two GMM feature versions', () => {
+  const {regimeExplanation} = require('../.test-build/src/features/replay/model.js');
+  for (const version of ['global-equity-v1','commodity-v1']) {
+    assert.match(regimeExplanation(version),/GMM.*20 日.*熊市、震荡、牛市.*短期.*簇归属概率/);
+  }
+  for (const version of [undefined,'a-equity-hmm-v3','cn-bond-hmm-v1']) {
+    assert.doesNotMatch(regimeExplanation(version),/GMM/);
+  }
+});

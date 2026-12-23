@@ -87,3 +87,21 @@ test('wide and narrow cards stack independently while full-width cards keep thei
     {full:'tools',wide:[],narrow:[]},{wide:['intraday'],narrow:[]}
   ]);
 });
+
+test('local template slots isolate names and persist only widget IDs, including the empty layout',async()=>{
+  const {layoutKey,readLayout,saveLayout}=require('../.test-build/src/features/dashboard/layouts.js');
+  const map=localStore();
+  const key=await layoutKey('sample-member',1);
+  assert(!key.includes('sample-member'));
+  saveLayout(key,['not-a-widget','documents','documents']);
+  assert.equal(map.get(key),'["documents"]');
+  assert.deepEqual(readLayout(key),['documents']);
+  assert.equal(readLayout(await layoutKey(undefined,1)),undefined);
+  assert.equal(readLayout(await layoutKey('sample-member',2)),undefined);
+  assert.equal(readLayout(await layoutKey('other',1)),undefined);
+  await assert.rejects(()=>layoutKey('other',4));
+  saveLayout(key,[]);
+  assert.deepEqual(readLayout(key),[]);
+  map.set(key,'["bogus"]');
+  assert.equal(readLayout(key),undefined);
+});

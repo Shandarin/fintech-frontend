@@ -819,6 +819,70 @@
         }
       }
     },
+    "/api/v1/stream/sessions/{id}/cep": {
+      "get": {
+        "tags": [
+          "cep-controller"
+        ],
+        "summary": "Replay ordered volatility, adverse momentum and bear-entry events",
+        "description": "Uses only contiguous feature/state pairs in one replay. The first and last steps must be no more than window observations apart. Matches are newest first.",
+        "operationId": "events",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maximum": 60,
+              "minimum": 2
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CepResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stream/operations": {
+      "get": {
+        "tags": [
+          "evidence-controller"
+        ],
+        "summary": "Deployment mode, discovery, effective feature TTL, five revisions and twelve recent replays",
+        "operationId": "operations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sources": {
       "get": {
         "tags": [
@@ -1665,7 +1729,7 @@
         "tags": [
           "monitor-controller"
         ],
-        "operationId": "events",
+        "operationId": "events_1",
         "parameters": [
           {
             "name": "before",
@@ -1786,6 +1850,44 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}/evidence": {
+      "get": {
+        "tags": [
+          "evidence-controller"
+        ],
+        "summary": "Frozen-model sensitivity and historical risk-watch scores",
+        "description": "Returns one version-matched report, an empty items list for an unstudied model, or 409 if its identity changed.",
+        "operationId": "evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/JsonNode"
+                    }
+                  }
                 }
               }
             }
@@ -3079,6 +3181,62 @@
         }
       }
     },
+    "/api/v1/features/trace": {
+      "get": {
+        "tags": [
+          "feature-trace-controller"
+        ],
+        "summary": "Trace a replay to its registered model, feature values and verifiable sources",
+        "description": "Provide exactly one of event_id or date. With feature, expand that feature's price window on the original trading calendar. Otherwise show contemporaneous inputs.",
+        "operationId": "trace",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feature",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayFeatureTrace"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/features/definitions": {
       "get": {
         "tags": [
@@ -3129,12 +3287,43 @@
         }
       }
     },
+    "/api/v1/features/catalog": {
+      "get": {
+        "tags": [
+          "feature-trace-controller"
+        ],
+        "summary": "Ordered model inputs, definitions and observed coverage of a replay",
+        "operationId": "catalog",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayFeatureCatalog"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/economic-calendar": {
       "get": {
         "tags": [
           "economic-calendar-controller"
         ],
-        "operationId": "events_1",
+        "operationId": "events_2",
         "parameters": [
           {
             "name": "dataset",
@@ -3607,6 +3796,103 @@
           }
         }
       },
+      "CepMatch": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "business_date": {
+            "type": "string"
+          },
+          "span": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CepStep"
+            }
+          }
+        }
+      },
+      "CepResult": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "feature_version": {
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "window": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "through": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CepMatch"
+            }
+          }
+        }
+      },
+      "CepStep": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "business_date": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "previous": {
+            "type": "number",
+            "format": "double"
+          },
+          "condition": {
+            "type": "string"
+          }
+        }
+      },
       "RallyWatch": {
         "type": "object",
         "properties": {
@@ -3798,6 +4084,7 @@
           }
         }
       },
+      "JsonNode": {},
       "ItemError": {
         "type": "object",
         "properties": {
@@ -3996,6 +4283,225 @@
               "type": "number",
               "format": "double"
             }
+          }
+        }
+      },
+      "ReplayFeatureSource": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "business_date": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "source_locator": {
+            "type": "string"
+          },
+          "batch_id": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "available_at": {
+            "type": "string"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "current_verified",
+              "frozen_record",
+              "aligned_value"
+            ]
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReplayFeatureTrace": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "feature_version": {
+            "type": "string"
+          },
+          "model_sha256": {
+            "type": "string"
+          },
+          "snapshot_sha256": {
+            "type": "string"
+          },
+          "training_end": {
+            "type": "string"
+          },
+          "business_date": {
+            "type": "string"
+          },
+          "processed_at": {
+            "type": "string"
+          },
+          "close": {
+            "type": "string"
+          },
+          "state_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state_name": {
+            "type": "string"
+          },
+          "probabilities": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplayFeatureSource"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReplayFeatureCatalog": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "feature_version": {
+            "type": "string"
+          },
+          "model_sha256": {
+            "type": "string"
+          },
+          "snapshot_sha256": {
+            "type": "string"
+          },
+          "training_end": {
+            "type": "string"
+          },
+          "start_date": {
+            "type": "string"
+          },
+          "end_date": {
+            "type": "string"
+          },
+          "expected_results": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplayFeatureField"
+            }
+          }
+        }
+      },
+      "ReplayFeatureField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "formula": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "window": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "positions": {
+            "type": "array",
+            "description": "1-based input column indices, including repetitions",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "valid": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "first_date": {
+            "type": "string"
+          },
+          "last_date": {
+            "type": "string"
           }
         }
       },

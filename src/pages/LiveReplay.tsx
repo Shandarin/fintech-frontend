@@ -4,6 +4,7 @@ import { Table } from '../components/ui/table';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
+import { evidenceLink } from '../features/replay/evidence';
 import { read } from '../services/replay';
 import { STATIC_MODELS, loadStaticModel } from '../services/modelOutput';
 import { watchReplay } from '../services/replayStream';
@@ -26,7 +27,7 @@ function clearReplayLink() {
 }
 
 const stateColors = STATE_COLORS;
-function RiskHistory({rows, selected, onSelect}: {
+function RiskHistory({rows, selected, onSelect, session}: { session?:Session;
   rows: Snapshot['rows']; selected: Snapshot['rows'][number]; onSelect: (date: string) => void;
 }) {
   const events = rows.flatMap(row => row.risk_watch?.event
@@ -48,7 +49,7 @@ function RiskHistory({rows, selected, onSelect}: {
         <Table className="data-table" aria-label="回撤临界观察记录">
           <thead><tr>
             <th>首次触发日</th><th className="numeric">{watch.window} 日回撤</th>
-            <th className="numeric">当日警戒线</th><th className="numeric">风险线</th>
+            <th className="numeric">当日警戒线</th><th className="numeric">风险线</th>{session && <th>依据</th>}
           </tr></thead>
           <tbody>{events.reverse().map(({day, watch}) =>
             <tr key={day} data-risk-watch={day}>
@@ -56,14 +57,14 @@ function RiskHistory({rows, selected, onSelect}: {
                 onClick={() => onSelect(day)}>{day}</button></td>
               <td className="numeric" title={String(watch.drawdown)}>{percent(watch.drawdown)}</td>
               <td className="numeric" title={String(watch.threshold)}>{percent(watch.threshold)}</td>
-              <td className="numeric" title={String(watch.limit)}>{percent(watch.limit)}</td>
+              <td className="numeric" title={String(watch.limit)}>{percent(watch.limit)}</td>{session && <td><a className="text-link" href={evidenceLink(session,"trace",day)}>溯源</a></td>}
             </tr>)}</tbody>
         </Table>
       </div>}
   </Card>;
 }
 
-function RallyHistory({rows, onSelect}: {rows: Snapshot['rows']; onSelect: (date: string) => void}) {
+function RallyHistory({rows, onSelect, session}: {session?:Session;rows: Snapshot['rows']; onSelect: (date: string) => void}) {
   const events = rows.filter(row => row.warning?.event);
   const last = rows.at(-1)?.warning;
   if (!last) return null;
@@ -72,14 +73,14 @@ function RallyHistory({rows, onSelect}: {rows: Snapshot['rows']; onSelect: (date
   </Info>}>
     {events.length === 0 ? <div className="card-inner">本区间无新增观察信号</div> :
       <div className="table-scroll"><Table className="data-table"><thead><tr>
-        <th>首次触发日</th><th>观察期</th><th className="numeric">{last.metric === 'yield' ? '收益率下降' : '涨幅'}</th><th className="numeric">阈值倍数</th>
+        <th>首次触发日</th><th>观察期</th><th className="numeric">{last.metric === 'yield' ? '收益率下降' : '涨幅'}</th><th className="numeric">阈值倍数</th>{session && <th>依据</th>}
       </tr></thead><tbody>{events.slice().reverse().map(row => {
         const watch = row.warning!;
         return <tr key={row.business_date} data-watch={row.business_date}>
           <td><button className="text-link" type="button" onClick={()=>onSelect(row.business_date)}>{row.business_date}</button></td>
           <td>{watch.window} 个交易日</td>
           <td className="numeric" title={String(watch.change)}>{watch.metric === 'yield' ? watch.change.toFixed(2)+' bp' : (100*watch.change).toFixed(2)+'%'}</td>
-          <td className="numeric" title={String(watch.score)}>{watch.score.toFixed(2)} ×</td>
+          <td className="numeric" title={String(watch.score)}>{watch.score.toFixed(2)} ×</td>{session && <td><a className="text-link" href={evidenceLink(session,"trace",row.business_date)}>溯源</a></td>}
         </tr>;
       })}</tbody></Table></div>}
   </Card>;
@@ -328,7 +329,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         </div>
         <TimeChart labels={rows.map(row => row.business_date)} series={[{ name: '收盘', values: rows.map(row => Number(row.close)), color: PRIMARY_SERIES_COLOR }]} unit="" height={310}/>
         <div className="replay-state-strip" aria-label="每日市场状态">{rows.map(row => <span key={row.business_date} style={{ background: stateColors[row.state_id % stateColors.length] }} title={`${row.business_date} · ${regimeName(row.state_name)}`}/>)}</div>
-        <div className="research-chart-foot"><div className="research-legend">{states.map(([stateId, name]) => <span key={stateId}><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span>)}</div><span>{selected.business_date}</span></div>
+        <div className="research-chart-foot"><div className="research-legend">{states.map(([stateId, name]) => <span key={stateId}><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span>)}</div>{session && <a className="text-link" href={evidenceLink(session,"trace",selected.business_date)}>当日溯源</a>}<span>{selected.business_date}</span></div>
       </Card>
       <div className="stats-grid replay-stat-grid">
         <Stat label="模型判断的市场状态" value={regimeName(selected.state_name)}/>
@@ -336,8 +337,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
         {streak !== undefined && <Stat label="连续交易日" value={streak}/>}
         <Stat label="区间状态切换" value={Math.max(0, changes.length - 1)}/>
       </div>
-      <RiskHistory rows={rows} selected={selected} onSelect={inspectObservation}/>
-      <RallyHistory rows={rows} onSelect={inspectObservation}/>
+      <RiskHistory session={session} rows={rows} selected={selected} onSelect={inspectObservation}/>
+      <RallyHistory session={session} rows={rows} onSelect={inspectObservation}/>
       <div className="two-col research-columns">
         {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{regimeName(row.state_name)}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>

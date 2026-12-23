@@ -13,6 +13,7 @@
 @import './dashboard.css';
 @import './shell.css';
 @import './pages/regime-heatmap.css';
+@import './pages/evidence.css';
 @source "../";
 
 @theme inline {

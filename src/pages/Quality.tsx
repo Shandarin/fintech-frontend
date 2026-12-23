@@ -2,7 +2,7 @@ import { Table } from '../components/ui/table';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Info, Modal, Notice, PageHead, SearchBox, Tabs } from '../components/ui';
 import { pages } from '../services/pagedApi';
-import { sourceRecord, runRecord, issueRecord, validRecords, completeTotal, rules, kinds, severityLabels, runLabels, fileName, numberLabel, type Run, type Issue, type Records } from '../features/quality/model';
+import { repairAdvice, sourceRecord, runRecord, issueRecord, validRecords, completeTotal, rules, kinds, severityLabels, runLabels, fileName, numberLabel, type Run, type Issue, type Records } from '../features/quality/model';
 
 export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactElement {
   const [data, setData] = useState<Records>();
@@ -33,7 +33,7 @@ export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactE
   const issueTitle = (issue:Issue) => rules[issue.rule_id] || issue.rule_id || `质量记录 ${issue.id}`;
   const needle = query.trim().toLowerCase();
   const visibleRuns = (data?.runs || []).filter(r => `${sourcePath(r)} ${r.run_id}`.toLowerCase().includes(needle));
-  const visibleIssues = (data?.issues || []).filter(i => `${issueTitle(i)} ${sourcePath(runFor(i.run_id))} ${i.run_id ?? ''}`.toLowerCase().includes(needle));
+  const visibleIssues = (data?.issues || []).filter(i => `${issueTitle(i)} ${repairAdvice(i)} ${sourcePath(runFor(i.run_id))} ${i.run_id ?? ''}`.toLowerCase().includes(needle));
   const visibleSources = (data?.sources || []).filter(s => `${s.relative_path} ${kinds[s.kind] || s.kind}`.toLowerCase().includes(needle));
   const showRuns = !!data?.runs.length;
   const visibleCount = quality ? visibleIssues.length : showRuns ? visibleRuns.length : visibleSources.length;
@@ -46,7 +46,7 @@ export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactE
   const rejected = completeTotal(data?.runs || [], 'rejected_records');
   return <div className="import-records">
     <div className="tools-toolbar">
-      <SearchBox value={query} onChange={value => {setQuery(value);setPage(0);}} placeholder={quality ? '搜索质量提示或来源' : '搜索来源或批次'}/>
+      <SearchBox value={query} onChange={value => {setQuery(value);setPage(0);}} placeholder={quality ? '搜索提示、建议或来源' : '搜索来源或批次'}/>
       <Button icon="refresh" busy={!data} onClick={() => setRefresh(n => n + 1)}>刷新</Button>
     </div>
     {!!errors.length && <Notice tone="warning"><span>部分数据读取失败</span><Info label="查看读取错误">{errors.join('；')}</Info><Button variant="ghost" onClick={() => setRefresh(n => n + 1)}>重试</Button></Notice>}
@@ -61,11 +61,11 @@ export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactE
     </div>}
     {visibleCount > 0 && <Card className="table-card import-table-card">
       <div className="table-scroll"><Table className="data-table">
-        <thead>{quality ? <tr><th>质量提示</th><th>来源</th><th>级别</th><th className="numeric">涉及记录</th><th><span className="sr-only">操作</span></th></tr>
+        <thead>{quality ? <tr><th>质量提示</th><th>自动修复建议</th><th>来源</th><th>级别</th><th className="numeric">涉及记录</th><th><span className="sr-only">操作</span></th></tr>
           : showRuns ? <tr><th>来源</th><th>类型</th><th>导入状态</th><th className="numeric">接收</th><th className="numeric">拒收</th><th><span className="sr-only">操作</span></th></tr>
           : <tr><th>来源</th><th>类型</th></tr>}</thead>
         <tbody>{quality ? visibleIssues.slice(windowStart,pageEnd).map(issue => <tr key={issue.id}>
-          <td><button type="button" className="table-text-button" onClick={() => setDetail(issue)}>{issueTitle(issue)}</button></td>
+          <td><button type="button" className="table-text-button" onClick={() => setDetail(issue)}>{issueTitle(issue)}</button></td><td className="ev-advice">{repairAdvice(issue)}</td>
           <td className="source-file" title={sourcePath(runFor(issue.run_id))}>{fileName(sourcePath(runFor(issue.run_id)))}</td>
           <td>{issue.severity && <Badge tone={issue.severity === 'error' ? 'red' : 'amber'}>{severityLabels[issue.severity] || issue.severity}</Badge>}</td>
           <td className="numeric">{numberLabel(issue.affected)}</td><td><Button variant="ghost" onClick={() => setDetail(issue)}>详情</Button></td>
@@ -83,10 +83,10 @@ export function ImportRecords({quality = false}:{quality?:boolean}):React.ReactE
       <dl className="key-values">
         {sourcePath('rule_id' in detail ? runFor(detail.run_id) : detail) && <div><dt>来源</dt><dd>{sourcePath('rule_id' in detail ? runFor(detail.run_id) : detail)}</dd></div>}
         {detail.run_id !== undefined && <div><dt>批次</dt><dd>{detail.run_id}</dd></div>}
-        {'rule_id' in detail ? <>{detail.rule_id && <div><dt>质量提示</dt><dd>{issueTitle(detail)}</dd></div>}{detail.affected !== undefined && <div><dt>涉及记录</dt><dd>{numberLabel(detail.affected)}</dd></div>}</>
+        {'rule_id' in detail ? <>{repairAdvice(detail) && <div><dt>修复建议</dt><dd>{repairAdvice(detail)}</dd></div>}{detail.rule_id && <div><dt>质量提示</dt><dd>{issueTitle(detail)}</dd></div>}{detail.affected !== undefined && <div><dt>涉及记录</dt><dd>{numberLabel(detail.affected)}</dd></div>}</>
           : <>{detail.status && <div><dt>状态</dt><dd>{runLabels[detail.status] || detail.status}</dd></div>}{detail.input_records !== undefined && <div><dt>输入记录</dt><dd>{numberLabel(detail.input_records)}</dd></div>}{detail.accepted_records !== undefined && detail.rejected_records !== undefined ? <div><dt>接收 / 拒收</dt><dd>{numberLabel(detail.accepted_records)} / {numberLabel(detail.rejected_records)}</dd></div> : <>{detail.accepted_records !== undefined && <div><dt>接收</dt><dd>{numberLabel(detail.accepted_records)}</dd></div>}{detail.rejected_records !== undefined && <div><dt>拒收</dt><dd>{numberLabel(detail.rejected_records)}</dd></div>}</>}{detail.finished_at && <div><dt>完成时间</dt><dd>{detail.finished_at}</dd></div>}</>}
       </dl>
-      {'rule_id' in detail && detail.details && <pre className="source-detail-text">{detail.details}</pre>}
+      {'rule_id' in detail && detail.details && <details><summary>原始检查结果</summary><pre className="source-detail-text">{detail.details}</pre></details>}
       {!('rule_id' in detail) && issueForRun(detail.run_id).length > 0 && <ul className="run-issues">{issueForRun(detail.run_id).map(issue => <li key={issue.id}><button type="button" onClick={() => setDetail(issue)}>{issueTitle(issue)}</button></li>)}</ul>}
     </Modal>}
   </div>;

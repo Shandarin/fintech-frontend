@@ -12,6 +12,7 @@ export const NAV: { route: Route; name: string; icon: string; group: 'market' | 
   { route: 'monitoring', name: '监控中心', icon: 'activity', group: 'tools' },
   { route: 'quality', name: '数据管理', icon: 'database', group: 'tools' },
   { route: 'lineage', name: '数据溯源', icon: 'branch', group: 'tools' },
+  { route: 'system', name: '服务状态', icon: 'activity', group: 'tools' },
   { route: 'api', name: 'API 访问', icon: 'code', group: 'tools' },
   { route: 'settings', name: '显示设置', icon: 'settings', group: 'tools' },
 ];

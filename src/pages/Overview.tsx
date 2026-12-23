@@ -18,6 +18,7 @@ import { MARKET_SHORTCUTS } from '../config/navigation';
 import { useApp } from '../state/AppContext';
 import { useRealtimeMarket } from '../state/useRealtimeMarket';
 import { RealtimeWatchlist, IntradayWidget, AddWatchlist } from '../components/RealtimeWidgets';
+import Layouts from '../features/dashboard/Layouts';
 import { DashboardWidget } from '../features/dashboard/DashboardWidget';
 import { addDashboardWidget, dashboardColumns, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, moveDashboardWidget, removeDashboardWidget, sanitizeDashboardWidgets, type DashboardWidgetId } from '../features/dashboard/widgets';
 
@@ -320,6 +321,7 @@ export default function Overview(): React.ReactElement {
     </div>
     {editing && <section className="dashboard-editor" id="dashboard-editor" aria-label="管理看板卡片">
       <div className="dashboard-editor-head"><strong>添加或移除卡片</strong><button type="button" className="dashboard-reset" onClick={() => setResetOpen(true)}>恢复默认布局</button></div>
+      <Layouts widgets={widgets} apply={ids=>setWidgets(()=>ids)}/>
       <div className="dashboard-picker">{DASHBOARD_WIDGETS.map(definition => {
         const active = widgets.includes(definition.id);
         return <button type="button" key={definition.id} className={`dashboard-picker-item ${active ? 'is-added' : ''}`} aria-pressed={active} aria-label={`${active ? '移除' : '添加'}${definition.title}卡片`} onClick={() => active ? removeWidget(definition.id) : addWidget(definition.id)}><Icon name={definition.icon} size={16}/><span>{definition.title}</span><Icon name={active ? 'check' : 'plus'} size={15}/></button>;

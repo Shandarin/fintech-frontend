@@ -36,3 +36,20 @@ export const severityLabels:Record<string,string> = {warning:'提醒',error:'异
 export const runLabels:Record<string,string> = {SUCCESS:'已完成',FAILED:'失败',RUNNING:'导入中',PARTIAL:'部分完成'};
 export const fileName = (path:string) => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 
+
+// Translate only suggestions actually emitted by the ingestion rule. Keep the original payload for inspection.
+const repairs = new Map([
+  ['Obtain the source dictionary; preserve raw values until confirmed.','向供应方核对数据字典，确认前保留原值。'],
+  ['Provider did not supply this series; request source data, do not synthesize it.','向供应方补取缺失序列，保留缺口。'],
+  ['Review raw relation field and update the mapping; retain the document.','核查关联字段并更新映射，保留文档。'],
+  ['Run OCR as a separate versioned enrichment; preserve original PDF.','单独生成带版本的 OCR 结果，保留原 PDF。'],
+  ['Check whether a full-text source is available; retain the index.','核查全文来源，保留现有索引。'],
+  ['Inspect source locator and retry after confirming the source contract.','检查原件位置，确认数据约定后重试。'],
+  ['Inspect quarantine locator and correct mapping before retrying.','检查隔离记录位置，修正映射后重试。'],
+]);
+export function repairAdvice(issue:Issue):string {
+  try {
+    const suggestion=JSON.parse(issue.details)?.suggestion;
+    return typeof suggestion==='string' ? repairs.get(suggestion) ?? suggestion : '';
+  } catch { return ''; }
+}

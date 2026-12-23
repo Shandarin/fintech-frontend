@@ -6,7 +6,7 @@ import LiveReplay from './LiveReplay';
 export default function Features(): React.ReactElement {
   const { navigate } = useApp();
   return <>
-    <PageHead title="市场研究" actions={<Button icon="play" onClick={() => navigate('regimes')}>市场回放</Button>}/>
+    <PageHead title="市场研究" actions={<><a className="text-link" href="#/regimes?tab=evidence">特征目录</a><Button icon="play" onClick={() => navigate('regimes')}>市场回放</Button></>}/>
     <LiveReplay section="features"/>
   </>;
 }

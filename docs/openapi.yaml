@@ -20,10 +20,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Save'
+              $ref: "#/components/schemas/Save"
         required: true
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -48,7 +48,7 @@ paths:
           type: integer
           format: int64
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -70,30 +70,30 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
     post:
       tags:
       - stream-controller
@@ -102,33 +102,33 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateRequest'
+              $ref: "#/components/schemas/CreateRequest"
         required: true
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/stream/sessions/{id}/{action}:
     post:
       tags:
@@ -146,30 +146,30 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/monitoring/ws-ticket:
     post:
       tags:
@@ -189,7 +189,7 @@ paths:
           format: int64
           default: 0
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -209,7 +209,7 @@ paths:
         schema:
           type: string
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -229,7 +229,7 @@ paths:
               type: object
         required: true
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -243,7 +243,7 @@ paths:
       - monitor-controller
       operationId: rules
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -259,10 +259,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Save'
+              $ref: "#/components/schemas/Save"
         required: true
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -285,10 +285,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Version'
+              $ref: "#/components/schemas/Version"
         required: true
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -309,7 +309,7 @@ paths:
           type: integer
           format: int64
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -326,10 +326,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Read'
+              $ref: "#/components/schemas/Read"
         required: true
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -353,18 +353,18 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
               schema:
                 type: object
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/TicketResponse'
+                $ref: "#/components/schemas/TicketResponse"
       security:
       - marketBearer: []
   /api/v1/filings/{id}/ocr:
@@ -396,14 +396,14 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/Status'
+                $ref: "#/components/schemas/Status"
   /api/v1/auth/login:
     post:
       tags:
@@ -413,10 +413,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Credentials'
+              $ref: "#/components/schemas/Credentials"
         required: true
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -428,30 +428,30 @@ paths:
       - stream-controller
       operationId: status
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/stream/sessions/{id}:
     get:
       tags:
@@ -464,30 +464,74 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/stream/sessions/{id}/cep:
+    get:
+      tags:
+      - cep-controller
+      summary: "Replay ordered volatility, adverse momentum and bear-entry events"
+      description: Uses only contiguous feature/state pairs in one replay. The first
+        and last steps must be no more than window observations apart. Matches are
+        newest first.
+      operationId: events
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: window
+        in: query
+        required: false
+        schema:
+          type: string
+          maximum: 60
+          minimum: 2
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CepResult"
+  /api/v1/stream/operations:
+    get:
+      tags:
+      - evidence-controller
+      summary: "Deployment mode, discovery, effective feature TTL, five revisions\
+        \ and twelve recent replays"
+      operationId: operations
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties: {}
   /api/v1/sources:
     get:
       tags:
@@ -506,9 +550,9 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -516,7 +560,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -524,7 +568,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -552,7 +596,7 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -561,7 +605,7 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -569,7 +613,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -577,7 +621,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -610,7 +654,7 @@ paths:
           format: int64
           default: 9223372036854775807
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -618,7 +662,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -626,7 +670,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -651,7 +695,7 @@ paths:
           type: string
           default: main
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -659,7 +703,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -667,7 +711,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -689,19 +733,19 @@ paths:
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: to
         in: query
         required: false
         schema:
           type: string
-          default: '2299-12-31'
+          default: 2299-12-31
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: limit
         in: query
         required: false
@@ -710,36 +754,36 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '200':
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/RegimePage'
+                $ref: "#/components/schemas/RegimePage"
   /api/v1/regimes/latest:
     get:
       tags:
@@ -752,36 +796,36 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '200':
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/Latest'
+                $ref: "#/components/schemas/Latest"
   /api/v1/quality:
     get:
       tags:
@@ -809,7 +853,7 @@ paths:
           format: int64
           default: 9223372036854775807
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -817,7 +861,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -825,7 +869,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -850,7 +894,7 @@ paths:
           type: string
           default: main
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -858,7 +902,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -866,7 +910,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -885,7 +929,7 @@ paths:
           type: string
           default: main
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -893,7 +937,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -901,7 +945,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -929,7 +973,7 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -938,7 +982,7 @@ paths:
           format: int32
           default: 20
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -946,7 +990,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -954,7 +998,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -966,7 +1010,7 @@ paths:
       - monitor-controller
       operationId: targets
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -980,7 +1024,7 @@ paths:
       - monitor-controller
       operationId: status_1
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -999,9 +1043,9 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1013,7 +1057,7 @@ paths:
     get:
       tags:
       - monitor-controller
-      operationId: events
+      operationId: events_1
       parameters:
       - name: before
         in: query
@@ -1030,7 +1074,7 @@ paths:
           format: int32
           default: 50
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1051,7 +1095,7 @@ paths:
           type: integer
           format: int64
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1065,30 +1109,55 @@ paths:
       - stream-controller
       operationId: models
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/models/{id}/evidence:
+    get:
+      tags:
+      - evidence-controller
+      summary: Frozen-model sensitivity and historical risk-watch scores
+      description: "Returns one version-matched report, an empty items list for an\
+        \ unstudied model, or 409 if its identity changed."
+      operationId: evidence
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/JsonNode"
   /api/v1/market:
     get:
       tags:
@@ -1106,31 +1175,31 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: metric
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: from
         in: query
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: to
         in: query
         required: false
         schema:
           type: string
-          default: '2299-12-31'
+          default: 2299-12-31
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -1139,7 +1208,7 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1147,7 +1216,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1155,7 +1224,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1166,9 +1235,9 @@ paths:
       tags:
       - market-controller
       summary: Search real securities by code or name
-      description: Tencent security discovery for stocks, ETFs and indices. Results
-        are metadata only; quotes must be independently verified. Shares provider
-        request budget; PENDING is retried after 5 seconds.
+      description: "Tencent security discovery for stocks, ETFs and indices. Results\
+        \ are metadata only; quotes must be independently verified. Shares provider\
+        \ request budget; PENDING is retried after 5 seconds."
       operationId: search
       parameters:
       - name: q
@@ -1177,13 +1246,13 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
               schema:
                 type: object
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1212,18 +1281,18 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
               schema:
                 type: object
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/QuoteResponse'
+                $ref: "#/components/schemas/QuoteResponse"
       security:
       - marketBearer: []
   /api/v1/market/realtime/providers:
@@ -1232,13 +1301,13 @@ paths:
       - market-controller
       operationId: providers
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
               schema:
                 type: object
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1251,10 +1320,10 @@ paths:
       tags:
       - market-controller
       summary: Latest trading-session minute prices
-      description: Verified Tencent domestic securities only. Actual trading_date
-        is returned, including on weekends; no FX or US fallback. Shares provider
-        request budget. PENDING can be retried after 5 seconds; successful data is
-        cached for 60 seconds.
+      description: "Verified Tencent domestic securities only. Actual trading_date\
+        \ is returned, including on weekends; no FX or US fallback. Shares provider\
+        \ request budget. PENDING can be retried after 5 seconds; successful data\
+        \ is cached for 60 seconds."
       operationId: intraday
       parameters:
       - name: instrument_id
@@ -1263,13 +1332,13 @@ paths:
         schema:
           type: string
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
               schema:
                 type: object
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1283,13 +1352,13 @@ paths:
       - market-controller
       operationId: instruments
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
               schema:
                 type: object
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1322,7 +1391,7 @@ paths:
           format: int32
           default: 10
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1330,7 +1399,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1338,7 +1407,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1368,7 +1437,7 @@ paths:
           type: string
           default: close
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1376,7 +1445,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1384,7 +1453,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1412,19 +1481,19 @@ paths:
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: to
         in: query
         required: false
         schema:
           type: string
-          default: '2299-12-31'
+          default: 2299-12-31
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: limit
         in: query
         required: false
@@ -1433,7 +1502,7 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1441,7 +1510,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1449,7 +1518,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1484,7 +1553,7 @@ paths:
           type: string
           default: market
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1492,7 +1561,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1500,7 +1569,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1523,37 +1592,37 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: region
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: topic
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: provider
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: access
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -1561,7 +1630,7 @@ paths:
           type: integer
           format: int32
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1569,7 +1638,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1577,7 +1646,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1605,19 +1674,19 @@ paths:
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: to
         in: query
         required: false
         schema:
           type: string
-          default: '2299-12-31'
+          default: 2299-12-31
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -1626,7 +1695,7 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1634,7 +1703,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1642,7 +1711,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1659,37 +1728,37 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: region
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: topic
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: provider
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: access
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -1698,7 +1767,7 @@ paths:
           format: int32
           default: 50
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -1706,7 +1775,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -1714,7 +1783,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1726,7 +1795,7 @@ paths:
       - service-health
       operationId: health
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1757,7 +1826,7 @@ paths:
           type: integer
           format: int32
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1775,7 +1844,7 @@ paths:
         schema:
           type: string
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1807,7 +1876,7 @@ paths:
           type: integer
           format: int32
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1826,12 +1895,12 @@ paths:
         schema:
           type: string
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/Result'
+                $ref: "#/components/schemas/Result"
   /api/v1/features:
     get:
       tags:
@@ -1848,19 +1917,19 @@ paths:
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: to
         in: query
         required: false
         schema:
           type: string
-          default: '2299-12-31'
+          default: 2299-12-31
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: '1900-01-01'
+          default: 1900-01-01
       - name: limit
         in: query
         required: false
@@ -1869,71 +1938,128 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '200':
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/FeaturePage'
+                $ref: "#/components/schemas/FeaturePage"
+  /api/v1/features/trace:
+    get:
+      tags:
+      - feature-trace-controller
+      summary: "Trace a replay to its registered model, feature values and verifiable\
+        \ sources"
+      description: "Provide exactly one of event_id or date. With feature, expand\
+        \ that feature's price window on the original trading calendar. Otherwise\
+        \ show contemporaneous inputs."
+      operationId: trace
+      parameters:
+      - name: session_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: event_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: date
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: feature
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ReplayFeatureTrace"
   /api/v1/features/definitions:
     get:
       tags:
       - stream-controller
       operationId: definitions
       responses:
-        '400':
+        "400":
           description: Invalid request
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Unknown model or session
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Active session or invalid transition
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
           description: Dependency unavailable
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/features/catalog:
+    get:
+      tags:
+      - feature-trace-controller
+      summary: "Ordered model inputs, definitions and observed coverage of a replay"
+      operationId: catalog
+      parameters:
+      - name: session_id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ReplayFeatureCatalog"
   /api/v1/economic-calendar:
     get:
       tags:
       - economic-calendar-controller
-      operationId: events_1
+      operationId: events_2
       parameters:
       - name: dataset
         in: query
@@ -1952,13 +2078,13 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: cursor
         in: query
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -1967,7 +2093,7 @@ paths:
           format: int32
           default: 100
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -1990,7 +2116,7 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       - name: limit
         in: query
         required: false
@@ -1999,7 +2125,7 @@ paths:
           format: int32
           default: 100
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -2007,7 +2133,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -2015,7 +2141,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -2039,7 +2165,7 @@ paths:
           type: string
           default: main
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -2047,7 +2173,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -2055,7 +2181,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -2067,12 +2193,12 @@ paths:
       - auth-controller
       operationId: me
       responses:
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
               schema:
-                $ref: '#/components/schemas/Account'
+                $ref: "#/components/schemas/Account"
       security:
       - marketBearer: []
   /api/v1/assets:
@@ -2093,9 +2219,9 @@ paths:
         required: false
         schema:
           type: string
-          default: ''
+          default: ""
       responses:
-        '400':
+        "400":
           description: Bad Request
           content:
             '*/*':
@@ -2103,7 +2229,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '503':
+        "503":
           description: Service Unavailable
           content:
             '*/*':
@@ -2111,7 +2237,7 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-        '200':
+        "200":
           description: OK
           content:
             '*/*':
@@ -2152,7 +2278,7 @@ components:
       type: object
       properties:
         error:
-          $ref: '#/components/schemas/ErrorDetails'
+          $ref: "#/components/schemas/ErrorDetails"
     Version:
       type: object
       properties:
@@ -2200,7 +2326,7 @@ components:
         facts:
           type: object
           additionalProperties:
-            $ref: '#/components/schemas/Fact'
+            $ref: "#/components/schemas/Fact"
     Result:
       type: object
       properties:
@@ -2209,7 +2335,7 @@ components:
         periods:
           type: array
           items:
-            $ref: '#/components/schemas/Period'
+            $ref: "#/components/schemas/Period"
         warnings:
           type: array
           items:
@@ -2226,13 +2352,79 @@ components:
           type: integer
           format: int32
         analysis:
-          $ref: '#/components/schemas/Result'
+          $ref: "#/components/schemas/Result"
     Credentials:
       type: object
       properties:
         username:
           type: string
         password:
+          type: string
+    CepMatch:
+      type: object
+      properties:
+        event_id:
+          type: string
+        business_date:
+          type: string
+        span:
+          type: integer
+          format: int32
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/CepStep"
+    CepResult:
+      type: object
+      properties:
+        session_id:
+          type: string
+        model_id:
+          type: string
+        asset_id:
+          type: string
+        feature_version:
+          type: string
+        rule_id:
+          type: string
+        window:
+          type: integer
+          format: int32
+        supported:
+          type: boolean
+        processed:
+          type: integer
+          format: int32
+        through:
+          type: string
+        expired:
+          type: integer
+          format: int32
+        pending:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CepMatch"
+    CepStep:
+      type: object
+      properties:
+        event_id:
+          type: string
+        business_date:
+          type: string
+        title:
+          type: string
+        metric:
+          type: string
+        value:
+          type: number
+          format: double
+        previous:
+          type: number
+          format: double
+        condition:
           type: string
     RallyWatch:
       type: object
@@ -2277,8 +2469,8 @@ components:
           - replay
         close:
           type: string
-          description: Displayed close encoded as a decimal string, for example the
-            synthetic value 100.25
+          description: "Displayed close encoded as a decimal string, for example the\
+            \ synthetic value 100.25"
         state_id:
           type: integer
           format: int32
@@ -2299,11 +2491,11 @@ components:
           type: string
           format: date-time
         warning:
-          $ref: '#/components/schemas/RallyWatch'
+          $ref: "#/components/schemas/RallyWatch"
           description: Optional training-calibrated rally observation. A score of
             one is the trigger threshold.
         risk_watch:
-          $ref: '#/components/schemas/RiskWatch'
+          $ref: "#/components/schemas/RiskWatch"
           description: Optional CSI 300 drawdown watch. An event precedes a possible
             5% breach.
     RegimePage:
@@ -2314,7 +2506,7 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/Regime'
+            $ref: "#/components/schemas/Regime"
         next_cursor:
           type: string
     RiskWatch:
@@ -2331,7 +2523,7 @@ components:
         window:
           type: integer
           format: int32
-          description: Trailing observations, including today
+          description: "Trailing observations, including today"
           example: 20
         drawdown:
           type: number
@@ -2363,7 +2555,7 @@ components:
         ready:
           type: boolean
         item:
-          $ref: '#/components/schemas/Regime'
+          $ref: "#/components/schemas/Regime"
         status:
           type: string
         warmup_count:
@@ -2372,6 +2564,7 @@ components:
         warmup_required:
           type: integer
           format: int32
+    JsonNode: {}
     ItemError:
       type: object
       properties:
@@ -2409,15 +2602,15 @@ components:
         quote_kind:
           type: string
         last_price:
-          $ref: '#/components/schemas/Price'
+          $ref: "#/components/schemas/Price"
         bid_price:
-          $ref: '#/components/schemas/Price'
+          $ref: "#/components/schemas/Price"
         ask_price:
-          $ref: '#/components/schemas/Price'
+          $ref: "#/components/schemas/Price"
         index_value:
-          $ref: '#/components/schemas/Price'
+          $ref: "#/components/schemas/Price"
         indicative_rate:
-          $ref: '#/components/schemas/Price'
+          $ref: "#/components/schemas/Price"
         base_currency:
           type: string
         quote_currency:
@@ -2442,16 +2635,16 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/QuoteView'
+            $ref: "#/components/schemas/QuoteView"
         errors:
           type: array
           items:
-            $ref: '#/components/schemas/ItemError'
+            $ref: "#/components/schemas/ItemError"
     QuoteView:
       type: object
       properties:
         quote:
-          $ref: '#/components/schemas/Quote'
+          $ref: "#/components/schemas/Quote"
         freshness:
           type: string
         verified_at:
@@ -2477,7 +2670,7 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/FeatureRow'
+            $ref: "#/components/schemas/FeatureRow"
         next_cursor:
           type: string
     FeatureRow:
@@ -2506,6 +2699,155 @@ components:
           additionalProperties:
             type: number
             format: double
+    ReplayFeatureSource:
+      type: object
+      properties:
+        domain:
+          type: string
+        entity_id:
+          type: string
+        metric:
+          type: string
+        business_date:
+          type: string
+        value:
+          type: string
+        record_id:
+          type: string
+        revision:
+          type: string
+        source_id:
+          type: string
+        source_locator:
+          type: string
+        batch_id:
+          type: string
+        sha256:
+          type: string
+        available_at:
+          type: string
+        match:
+          type: string
+          enum:
+          - snapshot
+          - current_verified
+          - frozen_record
+          - aligned_value
+        features:
+          type: array
+          items:
+            type: string
+    ReplayFeatureTrace:
+      type: object
+      properties:
+        session_id:
+          type: string
+        event_id:
+          type: string
+        asset_id:
+          type: string
+        model_id:
+          type: string
+        feature_version:
+          type: string
+        model_sha256:
+          type: string
+        snapshot_sha256:
+          type: string
+        training_end:
+          type: string
+        business_date:
+          type: string
+        processed_at:
+          type: string
+        close:
+          type: string
+        state_id:
+          type: integer
+          format: int32
+        state_name:
+          type: string
+        probabilities:
+          type: array
+          items:
+            type: number
+            format: double
+        features:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReplayFeatureSource"
+        notes:
+          type: array
+          items:
+            type: string
+    ReplayFeatureCatalog:
+      type: object
+      properties:
+        session_id:
+          type: string
+        asset_id:
+          type: string
+        model_id:
+          type: string
+        feature_version:
+          type: string
+        model_sha256:
+          type: string
+        snapshot_sha256:
+          type: string
+        training_end:
+          type: string
+        start_date:
+          type: string
+        end_date:
+          type: string
+        expected_results:
+          type: integer
+          format: int32
+        observations:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReplayFeatureField"
+    ReplayFeatureField:
+      type: object
+      properties:
+        name:
+          type: string
+        group:
+          type: string
+        formula:
+          type: string
+        inputs:
+          type: array
+          items:
+            type: string
+        window:
+          type: integer
+          format: int32
+        positions:
+          type: array
+          description: "1-based input column indices, including repetitions"
+          items:
+            type: integer
+            format: int32
+        valid:
+          type: integer
+          format: int32
+        missing:
+          type: integer
+          format: int32
+        first_date:
+          type: string
+        last_date:
+          type: string
     Account:
       type: object
       properties:

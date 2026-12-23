@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, IconButton, Info } from '../../components/ui';
 import { Table } from '../../components/ui/table';
 import { RetryNotice, LoadingStatus } from '../../components/RequestStatus';
+import { evidenceLink } from './evidence';
 import RecordSource from '../../components/RecordSource';
 import { isFiniteNumber } from '../../lib/validation';
 import { featureTitle, regimeName, regimeProbability, type Prediction, type ReplayHistory } from './model';
@@ -68,7 +69,7 @@ function Details({ history, row }: { history: ReplayHistory; row: Prediction }) 
   const href = '#/regimes?' + new URLSearchParams({ asset: model.asset_id, model: model.model_id, session: history.session.session_id, date: row.business_date });
   return <div className="heat-details">
     <div className="heat-column">
-      <Card title={model.asset_id + ' · ' + row.business_date} action={<a href={href} className="text-link">查看回放</a>}>
+      <Card title={model.asset_id + ' · ' + row.business_date} action={<div className="ev-switch"><a className="text-link" href={evidenceLink(history.session,"trace",row.business_date,data?.eventId)}>当日溯源</a><a href={href} className="text-link">查看回放</a></div>}>
         <div className="heat-reading">
           <strong>{regimeName(row.state_name)}</strong>
           <span>当日观测值 <b>{row.close}</b></span>

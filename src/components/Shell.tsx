@@ -6,9 +6,8 @@ import notices from '../../THIRD_PARTY_NOTICES.md?raw';
 import { useApp } from '../state/AppContext';
 import { Brand, Icon } from './Icon';
 import { IconButton, Modal, SearchBox } from './ui';
-import { pages } from '../services/pagedApi';
 import { DATA_PAGES, NAV, SEARCH_DESTINATIONS } from '../config/navigation';
-import { assetFromApi, type AssetRow } from '../features/market/assets';
+import { useSearchAssets } from '../features/market/queries';
 
 const navLinks = NAV.map(n => ({ ...n, href: `#/${n.route}` }));
 const primaryLinks = navLinks.filter(n => n.group === 'market').flatMap(n =>
@@ -23,27 +22,11 @@ function currentDataLink() {
 
 function CommandSearch({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
-  const [assets, setAssets] = useState<string[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [attempt, setAttempt] = useState(0);
+  const {data:assets=[],isPending,isError,refetch}=useSearchAssets();
+  const status=isPending?'loading':isError?'error':'ready';
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    setStatus('loading');
-    pages<AssetRow>('market-api/v1/assets', controller.signal).then(rows => {
-      if (controller.signal.aborted) return;
-      const ids = rows.flatMap(row => {
-        try {
-          const asset = assetFromApi(row);
-          return asset ? [asset.id] : [];
-        } catch { return []; }
-      });
-      setAssets(ids);
-      setStatus('ready');
-    }).catch(() => { if (!controller.signal.aborted) setStatus('error'); });
-    return () => controller.abort();
-  }, [attempt]);
+
 
   const term = query.trim().toLowerCase();
   const destinations = SEARCH_DESTINATIONS.filter(n => !term || n.name.toLowerCase().includes(term));
@@ -83,7 +66,7 @@ function CommandSearch({ onClose }: { onClose: () => void }) {
           </a>
         )}</>}
         {term && status === 'loading' && <p className="search-status" role="status"><Icon name="refresh" className="spin" size={14}/>搜索中</p>}
-        {term && status === 'error' && <div className="search-status" role="status">资产搜索暂不可用<button type="button" onClick={() => setAttempt(n => n + 1)}>重试</button></div>}
+        {term && status === 'error' && <div className="search-status" role="status">资产搜索暂不可用<button type="button" onClick={() => refetch()}>重试</button></div>}
         {term && status === 'ready' && !destinations.length && !matches.length && <p className="search-status" role="status">未找到匹配结果</p>}
       </div>
     </div>
@@ -122,7 +105,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    document.title = currentName ? `${currentName} · FinTech` : 'FinTech';
+    document.title = currentName ? `${currentName} · MarketDots` : 'MarketDots';
   }, [currentName]);
 
   useEffect(() => {
@@ -139,7 +122,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>跳转到内容</a>
     <header className="workbench-header">
       <div className="workbench-bar">
-        <a href="#/overview" className="workbench-home" aria-label="FinTech 首页" onClick={closeMenus}><Brand/></a>
+        <a href="#/overview" className="workbench-home" aria-label="MarketDots 首页" onClick={closeMenus}><Brand/></a>
         <button className="workbench-search" type="button" aria-label="搜索资产与功能" aria-haspopup="dialog" onClick={() => setOverlay('search')}>
           <Icon name="search" size={15}/><span>搜索资产与功能</span><kbd>{shortcut}</kbd>
         </button>
@@ -183,7 +166,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="main-shell">
         <main id="main-content" tabIndex={-1} className="content" key={app.route}>{children}</main>
         <footer className="app-footer workbench-footer">
-          <span>FinTech</span>
+          <span>MarketDots</span>
           <div><a href="#/data?tab=calendar">经济日历</a><a href="#/quality">数据管理</a><button type="button" onClick={() => setOverlay('notices')}>第三方声明</button></div>
         </footer>
       </div>

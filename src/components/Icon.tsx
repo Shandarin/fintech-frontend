@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Activity, ArrowDown, ArrowRight, ArrowUp, Bell, BookOpen, CalendarDays, ChartLine,
-  ChartNoAxesColumnIncreasing, Check, ChevronDown, ChevronRight, Clock, CodeXml, Copy,
+  Check, ChevronDown, ChevronRight, Clock, CodeXml, Copy,
   Database, Download, Ellipsis, ExternalLink, FileChartColumn, FileText, Funnel, Globe,
   GripVertical, Info, Layers, LayoutGrid, LockKeyhole, LogOut, Menu, Minus, Network,
   Pause, Pencil, Play, Plus, RefreshCw, Search, Server, ShieldCheck, SkipBack, SkipForward,
@@ -30,7 +30,7 @@ export function Icon({ name, size = 18, ...props }: { name: string; size?: numbe
 
 export function Brand({ large = false }: { large?: boolean }) {
   return <span className={large ? 'brand brand-large' : 'brand'}>
-    <span className="brand-symbol"><ChartNoAxesColumnIncreasing aria-hidden="true" strokeWidth={2.6}/></span>
-    <strong>FinTech</strong>
+    <img className="brand-symbol" alt="" src={document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href ?? './marketdots.png'}/>
+    <strong>MarketDots</strong>
   </span>;
 }

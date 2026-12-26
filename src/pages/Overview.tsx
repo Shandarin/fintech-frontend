@@ -1,3 +1,5 @@
+import { board } from '../features/dashboard/grid';
+import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
 import {MonitorWidget,MonitorWidgetActions} from '../state/Monitoring';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -19,11 +21,11 @@ import { useApp } from '../state/AppContext';
 import { useRealtimeMarket } from '../state/useRealtimeMarket';
 import { RealtimeWatchlist, IntradayWidget, AddWatchlist } from '../components/RealtimeWidgets';
 import Layouts from '../features/dashboard/LayoutsPanel';
-import { DashboardWidget } from '../features/dashboard/DashboardWidget';
-import { addDashboardWidget, dashboardColumns, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, moveDashboardWidget, removeDashboardWidget, sanitizeDashboardWidgets, type DashboardWidgetId } from '../features/dashboard/widgets';
+import { ChartHeight, DashboardWidget } from '../features/dashboard/DashboardWidget';
+import { addDashboardWidget, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, removeDashboardWidget, type DashboardWidgetId } from '../features/dashboard/widgets';
 
 import { DEFAULT_BENCHMARKS, benchmarkSpan, closeReturn } from '../features/dashboard/widgets';
-import { normaliseAssets, type AssetRow } from '../features/market/assets';
+import { useCatalog } from '../features/market/queries';
 type Price = { business_date: string; value: string; daily_return: number | null };
 const priceSources = new Map([['intraday', '分时行情'], ['daily_close', '日线收盘'], ['yield_curve', '收益率曲线']]);
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
@@ -33,6 +35,8 @@ const REGIME_BULL_COLOR = '#22c55e';
 const REGIME_NEUTRAL_COLOR = '#eab308';
 const REGIME_BEAR_COLOR = '#ef4444';
 const REGIME_TIMELINE_DAYS = 60;
+const DockBoard=React.lazy(()=>import('../features/dashboard/DockBoard'));
+
 function stateTone(name: string): 'bull' | 'bear' | 'neutral' {
   const label = regimeName(name);
   return label === '牛市' ? 'bull' : label === '熊市' ? 'bear' : 'neutral';
@@ -42,25 +46,16 @@ export default function Overview(): React.ReactElement {
   const { state, update, notify } = useApp();
   const benchmarks = state.benchmarks;
   const [benchmarkEditor, setBenchmarkEditor] = useState(false);
-  const [catalog, setCatalog] = useState<string[]>([]);
-  const [catalogError, setCatalogError] = useState(false);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogRetry, setCatalogRetry] = useState(0);
+  const {data:assets,isError:catalogError,isLoading:catalogLoading,refetch:retryCatalog}=useCatalog(benchmarkEditor);
+  const catalog=assets?.filter(row=>row.metric==='close').map(row=>row.id)??[];
   const [query, setQuery] = useState('');
-  const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(state.widgets.includes('performance') ? DEFAULT_BENCHMARKS : [])])], [benchmarks, state.widgets]);
-  useEffect(() => {
-    if (!benchmarkEditor) return;
-    const controller = new AbortController();
-    setCatalogLoading(true); setCatalogError(false);
-    pages<AssetRow>('market-api/v1/assets', controller.signal).then(rows => {
-      if (!controller.signal.aborted) setCatalog(normaliseAssets(rows).filter(row => row.metric === 'close').map(row => row.id));
-    }).catch(() => { if (!controller.signal.aborted) setCatalogError(true); }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
-    return () => controller.abort();
-  }, [benchmarkEditor, catalogRetry]);
+  const grid=useBoard();
+  const {editing}=grid;
+  const widgets=grid.current.ids;
+  const performanceEnabled=widgets.includes('performance');
+  const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(performanceEnabled ? DEFAULT_BENCHMARKS : [])])], [benchmarks, performanceEnabled]);
   const toggleBenchmark = (name: string) => update(s => ({ ...s, benchmarks: s.benchmarks.includes(name) ? s.benchmarks.filter(id => id !== name) : [...s.benchmarks, name] }));
-  const widgets = useMemo(() => sanitizeDashboardWidgets(state.widgets), [state.widgets]);
   const market=useRealtimeMarket(widgets.includes('realtime-watchlist') || widgets.includes('intraday'),widgets.includes('intraday'));
-  const [editing, setEditing] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [quotes, setQuotes] = useState<Record<string, Price[]>>({});
@@ -75,18 +70,14 @@ export default function Overview(): React.ReactElement {
   const [selectedDocument, setSelectedDocument] = useState('');
   const [period, setPeriod] = useState(90);
   const wantQuotes = widgets.includes('benchmarks') || widgets.includes('performance');
-  const activeRegimeWidgets = useMemo(() => REGIME_WIDGET_IDS.filter(id => widgets.includes(id as DashboardWidgetId)), [widgets]);
+  const regimeKey = REGIME_WIDGET_IDS.filter(id => widgets.includes(id as DashboardWidgetId)).join(',');
+  const activeRegimeWidgets = useMemo(() => regimeKey ? regimeKey.split(',') : [], [regimeKey]);
   const wantHistory = activeRegimeWidgets.length > 0;
   const wantDocuments = widgets.includes('documents');
   const wantAshareToday = activeRegimeWidgets.includes('regime-a-share');
   const wantBondToday = activeRegimeWidgets.includes('regime-bond');
 
-  const setWidgets = (fn: (current: readonly string[]) => DashboardWidgetId[]) => {
-    update(s => ({ ...s, widgets: fn(s.widgets) }));
-  };
-  const addWidget = (id: DashboardWidgetId) => { setWidgets(current => addDashboardWidget(current, id)); notify('已添加卡片'); };
-  const removeWidget = (id: DashboardWidgetId) => { setWidgets(current => removeDashboardWidget(current, id)); notify('已移除卡片，可重新添加', 'info'); };
-  const dropWidget = (source: DashboardWidgetId, target: DashboardWidgetId) => setWidgets(current => moveDashboardWidget(current, source, target));
+  const removeWidget = (id:DashboardWidgetId)=>grid.change(board(removeDashboardWidget(widgets,id),grid.current.cells,grid.current.dock));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -178,7 +169,7 @@ export default function Overview(): React.ReactElement {
         if (expected !== undefined && rows.length !== expected) throw new Error('回放记录不完整');
         return [asset, rows] as const;
       }));
-      downloadFile('FinTech-市场快照.json', JSON.stringify({
+      downloadFile('MarketDots-市场快照.json', JSON.stringify({
         ...(available.length ? { quotes: Object.fromEntries(available.map(name => [name, quotes[name].at(-1)])) } : {}),
         ...(hasHistoryData ? { replay: Object.fromEntries(replay) } : {}),
         ...(hasTodayData ? { today: todayByAsset } : {}), ...(documents.length ? { documents } : {}),
@@ -198,21 +189,20 @@ export default function Overview(): React.ReactElement {
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
     documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:true,
   };
-  const visible = widgets.filter(id => cardVisible[id]);
-  const spanOf = (id: DashboardWidgetId) => id === 'benchmarks' ? benchmarkSpan(available.length) : DASHBOARD_WIDGETS.find(w => w.id === id)!.span;
-  const sections = dashboardColumns(visible, spanOf);
-  const frameProps = (id: DashboardWidgetId) => {
-    const peers = spanOf(id) === 'full' ? visible : visible.filter(other => spanOf(other) === spanOf(id));
-    return { id, editing, position: peers.indexOf(id), count: peers.length, onRemove: removeWidget,
-      onMove: (source: DashboardWidgetId, direction: -1 | 1) => { const target = peers[peers.indexOf(source) + direction]; if(target) dropWidget(source, target); }, onDropWidget: dropWidget };
-  };
+  const visible = editing ? widgets : widgets.filter(id => cardVisible[id]);
+  const frameProps = (id:DashboardWidgetId) => ({
+    id,editing,position:widgets.indexOf(id),count:widgets.length,onRemove:removeWidget,onMove:grid.move
+  });
   const renderWidget = (id: DashboardWidgetId) => {
-        if (!cardVisible[id]) return null;
+        if (!cardVisible[id] || (editing && id==="benchmarks" && !available.length)) return <DashboardWidget key={id} {...frameProps(id)}>
+          <p className="board-preview">{loadingDashboard?'正在加载…':'数据可用时显示此卡片'}</p>
+        </DashboardWidget>;
         switch (id) {
           case 'monitoring': return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
-          case 'realtime-watchlist': return <DashboardWidget key={id} {...frameProps(id)} action={<AddWatchlist market={market}/>}><RealtimeWatchlist market={market}/></DashboardWidget>;
+          case 'realtime-watchlist': return <DashboardWidget key={id} {...frameProps(id)} action={market.watch.length>0 && <AddWatchlist market={market}/>}><RealtimeWatchlist market={market}/></DashboardWidget>;
           case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}><IntradayWidget market={market}/></DashboardWidget>;
           case 'benchmarks': return <DashboardWidget key={id} {...frameProps(id)} span={benchmarkSpan(available.length)} action={<>{timestamp && <time className="dashboard-asof" dateTime={timestamp}>{timestamp}</time>}<IconButton icon="plus" label="编辑指数行情" onClick={() => setBenchmarkEditor(true)}/></>}>
+            {!available.length && !loadingDashboard && <Button variant="ghost" icon="plus" onClick={()=>setBenchmarkEditor(true)}>选择指数</Button>}
             <div className="benchmark-strip" style={{ '--benchmark-columns': Math.max(1, Math.min(available.length, 6)) } as React.CSSProperties}>{available.map(name => {
               const rows = quotes[name], last = rows.at(-1)!, change = closeReturn(rows);
               const hasChange = change !== null;
@@ -228,7 +218,7 @@ export default function Overview(): React.ReactElement {
             })}</div>
           </DashboardWidget>;
           case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}</div>}>
-            <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><TimeChart labels={chart.days} series={chart.series} height={232}/></div>
+            <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><ChartHeight.Consumer>{height=><TimeChart labels={chart.days} series={chart.series} height={height}/>}</ChartHeight.Consumer></div>
           </DashboardWidget>;
           case 'regime-a-share':
           case 'regime-bond':
@@ -314,35 +304,36 @@ export default function Overview(): React.ReactElement {
         <Info label="市场状态数据说明">比赛回放显示各资产最后一个已回放交易日的模型判断。最新行情推断仅更新 A 股指数与国债收益率，沿用已冻结的指标和语料。商品与全球权益仍显示比赛回放。</Info>
       </div>}
       <div className="head-actions">
-        <a className="text-link" href="#/regimes?tab=states">状态热力图</a>
-        {hasData && <Button icon="download" busy={exporting} disabled={loadingDashboard || exporting} onClick={exportReport}>导出快照</Button>}
-        <Button variant={editing ? 'primary' : 'neutral'} icon={editing ? 'check' : 'edit'} onClick={() => setEditing(value => !value)} aria-expanded={editing} aria-controls="dashboard-editor">{editing ? '完成编辑' : '自定义看板'}</Button>
+        {!editing && <a className="text-link" href="#/regimes?tab=states">状态热力图</a>}
+        {!editing && hasData && <Button icon="download" busy={exporting} disabled={loadingDashboard || exporting} onClick={exportReport}>导出快照</Button>}
+        <Button icon="plus" onClick={()=>{if(!editing)grid.start();grid.setPicker(true);}}>添加卡片</Button>
+        {editing ? <>
+          <Button disabled={!grid.canUndo} onClick={grid.undo}>撤销</Button>
+          <Button onClick={grid.cancel}>取消</Button>
+          <Button variant="primary" icon="check" onClick={grid.finish}>完成</Button>
+        </> : <Button icon="edit" onClick={grid.start}>编辑布局</Button>}
       </div>
     </div>
-    {editing && <section className="dashboard-editor" id="dashboard-editor" aria-label="管理看板卡片">
-      <div className="dashboard-editor-head"><strong>添加或移除卡片</strong><button type="button" className="dashboard-reset" onClick={() => setResetOpen(true)}>恢复默认布局</button></div>
-      <Layouts widgets={widgets} apply={ids=>setWidgets(()=>ids)}/>
-      <div className="dashboard-picker">{DASHBOARD_WIDGETS.map(definition => {
-        const active = widgets.includes(definition.id);
-        return <button type="button" key={definition.id} className={`dashboard-picker-item ${active ? 'is-added' : ''}`} aria-pressed={active} aria-label={`${active ? '移除' : '添加'}${definition.title}卡片`} onClick={() => active ? removeWidget(definition.id) : addWidget(definition.id)}><Icon name={definition.icon} size={16}/><span>{definition.title}</span><Icon name={active ? 'check' : 'plus'} size={15}/></button>;
-      })}</div>
+    {editing && <section className="dashboard-editor" aria-label="管理看板卡片">
+      <span>拖动标题到边缘分屏，拖到中央合并标签</span>
+      <Layouts widgets={grid.current} apply={grid.change}/>
+      <button type="button" className="dashboard-reset" onClick={()=>setResetOpen(true)}>恢复默认布局</button>
     </section>}
+    {grid.picker && <WidgetPicker ids={widgets} close={()=>grid.setPicker(false)}
+      toggle={id=>widgets.includes(id)?removeWidget(id):grid.change(board(addDashboardWidget(widgets,id),grid.current.cells,grid.current.dock))}/>}
     {loadingDashboard && <div className="load-track dashboard-load-track" role="status" aria-label="正在获取看板数据"><span/></div>}
     {errors.length > 0 && <div className="load-error" role="status"><Icon name="info" size={16}/><span>{todayErrors.length ? todayErrors.join('、') + '暂不可用' : hasData ? '部分数据暂时无法加载' : '数据暂时无法加载'}</span><Info label="查看未加载的数据">{Array.from(new Set(errors)).join('、')}</Info><Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)} busy={loadingDashboard}>重试</Button></div>}
-    <div className="dashboard-grid" aria-label="我的市场看板">
-      {sections.map((section,index) => section.full ? renderWidget(section.full) : <div className="dashboard-column-group" key={index}>
-        <div className="dashboard-column dashboard-primary" aria-label="宽卡片">{section.wide.map(renderWidget)}</div>
-        <div className="dashboard-column dashboard-secondary" aria-label="窄卡片">{section.narrow.map(renderWidget)}</div>
-      </div>)}
+    <div ref={grid.containerRef} className={'market-board'+(editing?' is-editing':'')} aria-label="我的市场看板">
+      {grid.desktop && visible.length ? <React.Suspense fallback={<div role="status">正在加载看板…</div>}><DockBoard key={String(editing)+visible.join(',')} board={grid.current} visible={visible} editing={editing} change={grid.change} render={renderWidget}/></React.Suspense> : visible.map(renderWidget)}
     </div>
-    {!loadingDashboard && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={() => setEditing(true)}>管理卡片<Icon name="arrow" size={14}/></button></div>}
+    {!loadingDashboard && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={() => {if(!editing)grid.start();grid.setPicker(true);}}>管理卡片<Icon name="arrow" size={14}/></button></div>}
     {benchmarkEditor && <Modal title="编辑指数行情" onClose={() => setBenchmarkEditor(false)} footer={<Button variant="primary" onClick={() => setBenchmarkEditor(false)}>完成</Button>}>
       <Input aria-label="搜索指数" placeholder="搜索名称" value={query} onChange={event => setQuery(event.target.value)}/>
       {catalogLoading && <p role="status">正在加载…</p>}
-      {catalogError && <p role="alert">目录加载失败 <Button onClick={() => setCatalogRetry(value => value + 1)}>重试</Button></p>}
+      {catalogError && <p role="alert">目录加载失败 <Button onClick={() => retryCatalog()}>重试</Button></p>}
       <div className="benchmark-picker">{[...new Set([...benchmarks, ...catalog])].filter(name => name.toLowerCase().includes(query.trim().toLowerCase())).map(name => <button type="button" key={name} aria-pressed={benchmarks.includes(name)} onClick={() => toggleBenchmark(name)}><span>{name}</span><Icon name={benchmarks.includes(name) ? 'close' : 'plus'} size={16}/><span>{benchmarks.includes(name) ? '删除' : '添加'}</span></button>)}</div>
     </Modal>}
-    {resetOpen && <Modal title="恢复默认看板？" onClose={() => setResetOpen(false)} footer={<><Button onClick={() => setResetOpen(false)}>取消</Button><Button variant="primary" onClick={() => { setWidgets(() => [...DEFAULT_DASHBOARD_WIDGETS]); setResetOpen(false); notify('已恢复默认卡片布局'); }}>恢复默认</Button></>}><p>当前的卡片选择与排序将替换为默认布局。不会修改任何市场数据。</p></Modal>}
+    {resetOpen && <Modal title="恢复默认看板？" onClose={() => setResetOpen(false)} footer={<><Button onClick={() => setResetOpen(false)}>取消</Button><Button variant="primary" onClick={() => { grid.change(board([...DEFAULT_DASHBOARD_WIDGETS])); setResetOpen(false); }}>恢复默认</Button></>}><p>当前的卡片选择与排序将替换为默认布局。不会修改任何市场数据。</p></Modal>}
     {selectedDocument && <DocDetail id={selectedDocument} onClose={() => setSelectedDocument('')}/>}
   </>;
 }

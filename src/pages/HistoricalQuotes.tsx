@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { useCatalog, historyOptions, useComparison } from '../features/market/queries';
 import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
 import { RetryNotice, LoadingStatus } from '../components/RequestStatus';
@@ -7,14 +9,14 @@ import type { Filing } from '../features/financials/model';
 import { numberZh, signedPercent } from '../lib/format';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { AssetNews, type AssetStory } from '../features/documents/Documents';
-import { hasQuoteValue, normaliseQuoteRows } from '../features/market/quotes';
+import { hasQuoteValue } from '../features/market/quotes';
 import { Button, Card, Field, IconButton, Tabs } from '../components/ui';
 import { Icon } from '../components/Icon';
 import MarketChart, { type Quote, type ChartWindow, type Peer } from '../components/MarketChart';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { useApp } from '../state/AppContext';
-import { filingSecurity, visibleAssets, normaliseAssets, type AssetRow, type MarketAsset } from '../features/market/assets';
+import { filingSecurity, visibleAssets, type MarketAsset } from '../features/market/assets';
 
 type Session = { version?:string; session_id: string; start_date: string; end_date: string; result_count: number; model_id: string };
 type StateRow = { business_date: string; state_name: string; state_id: number };
@@ -24,14 +26,11 @@ const hasValue = hasQuoteValue;
 
 export default function HistoricalQuotes(): React.ReactElement {
   const app = useApp();
-  const [catalog, setCatalog] = useState<MarketAsset[]>([]);
+  const {data:catalog=[],isLoading:catalogLoading,isError:catalogError,refetch:reloadCatalog}=useCatalog();
   const [asset, setAsset] = useState(assetFromLocation);
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
   const [watchedOnly, setWatchedOnly] = useState(false);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState('');
-  const [reload,setReload]=useState(0);
   const [collapsed,setCollapsed]=useState(()=>window.matchMedia?.('(max-width: 800px)').matches ?? false);
   const [tab,setTab]=useState('price');
   const windowRef=React.useRef<ChartWindow>({preset:3});
@@ -49,18 +48,9 @@ export default function HistoricalQuotes(): React.ReactElement {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setCatalogLoading(true);
-    setCatalogError('');
-    pages<AssetRow>('market-api/v1/assets', controller.signal).then(items => {
-      const next = normaliseAssets(items);
-      if (!controller.signal.aborted) { setCatalog(next); setGroup(value => next.some(item => item.group === value) ? value : ''); }
-    }).catch(() => {
-      if (!controller.signal.aborted) { setCatalog([]); setCatalogError('资产目录暂时无法加载'); }
-    }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
-    return () => controller.abort();
-  }, [reload]);
+  useEffect(()=>{
+    if (group && !catalog.some(item=>item.group===group)) setGroup('');
+  },[catalog,group]);
 
   function selectAsset(next: string) {
     setAsset(next);
@@ -72,7 +62,7 @@ export default function HistoricalQuotes(): React.ReactElement {
   }
 
   return <>
-    {catalogError && <RetryNotice message={catalogError} onRetry={() => setReload(value => value + 1)}/>}
+    {catalogError && <RetryNotice message="资产目录暂时无法加载" onRetry={()=>reloadCatalog()}/>}
     {catalogLoading && !assets.length && <LoadingStatus message="正在加载"/>}
     {!!assets.length && <div className={'market-layout asset-workspace'+(collapsed?' is-collapsed':'')}>
       <div className="asset-directory">
@@ -126,55 +116,31 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
   const [filings,setFilings]=useState<Filing[]>([]);
   const [compare,setCompare]=useState(false);
   const [ids,setIds]=useState<string[]>([]);
-  const [peers,setPeers]=useState<Peer[]>([]);
-  const [peerLoading,setPeerLoading]=useState(false);
-  const [peerError,setPeerError]=useState('');
-  const [peerRetry,setPeerRetry]=useState(0);
+  const comparison=useComparison(ids);
+  const peerLoading=comparison.loading;
+  const peerError=comparison.errors.length?'对比行情加载失败':'';
+  const peers=useMemo<Peer[]>(()=>comparison.items.filter(item=>item.rows.some(hasValue))
+    .map(({id:name,rows})=>({name,rows})),[comparison.items]);
   const events=useMemo(()=>[
     ...(stories ?? []).flatMap(s=>s.date_known && s.business_date?[{date:s.business_date,title:s.title || '相关资讯',kind:'讯'}]:[]),
     ...filings.map(f=>({date:f.filing_date,title:f.title,kind:'报'}))
   ],[stories,filings]);
-  useEffect(()=>{
-    const ctl=new AbortController();
-    setPeers([]);setPeerError('');setPeerLoading(ids.length>0);
-    Promise.all(ids.map(async name=>{
-      const data=await pages<Quote>('market-api/v1/market/daily-return',ctl.signal,{asset_id:name,dataset:'main',metric:'close'});
-      return {name,rows:normaliseQuoteRows(data)};
-    })).then(result=>{
-      if(!ctl.signal.aborted)setPeers(result.filter(p=>p.rows.some(hasValue)));
-    }).catch(()=>{if(!ctl.signal.aborted)setPeerError('对比行情加载失败');})
-      .finally(()=>{if(!ctl.signal.aborted)setPeerLoading(false);});
-    return ()=>ctl.abort();
-  },[ids,peerRetry]);
-  const [quoteResult, setQuoteResult] = useState<{ asset: string; rows: Quote[] }>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
+  const history=useQuery(historyOptions(id,metric));
+  const loading=history.isFetching;
+  const error=history.isError?'行情暂时无法加载':'';
   const [sessions, setSessions] = useState<Session[]>([]);
   const [session, setSession] = useState('');
   const [stateDetails,setStateDetails]=useState(false);
   const [states, setStates] = useState<StateRow[]>([]);
   const [overlayError, setOverlayError] = useState('');
   const [overlayReload, setOverlayReload] = useState(0);
-  const rows = quoteResult && quoteResult.asset === id ? quoteResult.rows : [];
+  const rows = history.data??[];
   const last = [...rows].reverse().find(hasValue);
   const dailyReturn = last?.daily_return;
   const change = dailyReturn != null && Number.isFinite(dailyReturn) ? dailyReturn * 100 : null;
   const label = metric === 'yield' ? '债券收益率' : '收盘价';
 
-  useEffect(() => {
-    if (!id || !metric) { setLoading(false); setError(''); setQuoteResult(undefined); return; }
-    const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    setQuoteResult(undefined);
-    const path = metric === 'yield' ? 'market' : 'market/daily-return';
-    pages<Quote>('market-api/v1/' + path, controller.signal, { dataset: 'main', asset_id: id, metric }).then(data => {
-      if (!controller.signal.aborted) setQuoteResult({ asset: id, rows: normaliseQuoteRows(data) });
-    }).catch(() => { if (!controller.signal.aborted) setError('行情暂时无法加载'); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [id, metric, reload]);
+
 
   useEffect(() => {
     setSessions([]);
@@ -239,13 +205,13 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
         <div className="quote-actions">
           {metric==='close' && assets.some(a=>a.id!==id && a.metric==='close') && <Button aria-expanded={compare} onClick={()=>{setCompare(!compare);setTab('price');}}>对比{ids.length?' ('+ids.length+')':''}</Button>}
           {last && <Button icon="download" onClick={()=>downloadCsv(id+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,id,row.record_id??'']))}>导出全部</Button>}
-          <Button icon="refresh" busy={loading} onClick={()=>setReload(n=>n+1)}>刷新</Button>
+          <Button icon="refresh" busy={loading} onClick={()=>history.refetch()}>刷新</Button>
         </div>
       </div>
       <Tabs items={tabs} value={tab} onChange={setTab}/>
       <div role="tabpanel" aria-label={tabs.find(t=>t.id===tab)?.label} className="asset-content">
         {loading && <LoadingStatus message="正在加载行情"/>}
-        <RetryNotice message={error} onRetry={()=>setReload(n=>n+1)}/>
+        <RetryNotice message={error} onRetry={()=>history.refetch()}/>
         {chartTab && <>
           {compare && <div className="asset-controls">
             <NativeSelect aria-label="添加对比标的" value="" disabled={ids.length>=3} onChange={e=>setIds([...ids,e.target.value])}>
@@ -256,7 +222,7 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
           </div>}
           {peerLoading && <LoadingStatus message="正在读取对比行情"/>}
           {!peerLoading && !peerError && ids.length>peers.length && <p role="status">缺少可用报价：{ids.filter(name=>!peers.some(p=>p.name===name)).join('、')}</p>}
-          <RetryNotice message={peerError} onRetry={()=>setPeerRetry(n=>n+1)}/>
+          <RetryNotice message={peerError} onRetry={comparison.retry}/>
           <RetryNotice message={overlayError} onRetry={()=>setOverlayReload(n=>n+1)}/>
           {sessions.length>0 && <div className="asset-controls">
             <Field label="市场状态"><NativeSelect value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>

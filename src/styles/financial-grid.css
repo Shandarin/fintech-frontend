@@ -1,0 +1,17 @@
+.financial-grid { max-height:min(64vh,680px); overflow:auto; isolation:isolate; }
+.financial-grid .screen-results { border-collapse:separate; border-spacing:0; }
+.financial-grid .screen-results :is(th,td) { white-space:nowrap; height:var(--grid-row-height); padding-block:1px; }
+.financial-grid thead { position:sticky; top:0; z-index:2; }
+.financial-grid th button { font:inherit; color:inherit; cursor:pointer; }
+.financial-grid th button span { margin-left:4px; color:var(--muted); }
+.financial-grid th[aria-sort] button span { color:var(--accent-dark); }
+.financial-grid tr { background:white; }
+.financial-grid thead tr { background:var(--table-head); }
+.financial-grid tr:not([aria-hidden]) > :first-child { position:sticky; left:0; background:inherit; z-index:1; }
+.financial-grid tr:not([aria-hidden]) > :first-child:has(input) { width:36px; min-width:36px; text-align:center; }
+.financial-grid tr > :first-child:has(input) + * { position:sticky; left:36px; z-index:1; background:inherit; }
+@media(max-width:600px) {
+  .financial-grid tr > :first-child:has(input) + * { position:static; }
+}
+
+.financial-grid td button { max-height:30px; }

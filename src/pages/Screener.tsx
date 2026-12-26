@@ -1,12 +1,13 @@
+import { FinancialDataGrid, quoteColumn } from '../features/market/FinancialDataGrid';
 import React, { useEffect, useState } from 'react';
 import { Button, Card, PageHead } from '../components/ui';
 import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
 import { LoadingStatus, RetryNotice } from '../components/RequestStatus';
-import { normaliseAssets, visibleAssets, type AssetRow, type MarketAsset } from '../features/market/assets';
+import { visibleAssets, type MarketAsset } from '../features/market/assets';
 import { screenAssets, operators, type NumericRule, type Criteria } from '../services/screenAssets';
 import { type Quote } from '../features/market/quotes';
-import { pages } from '../services/pagedApi';
+import { useCatalog } from '../features/market/queries';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { useApp } from '../state/AppContext';
 
@@ -52,18 +53,8 @@ export default function Screener() {
   const [fieldQuery,setFieldQuery] = useState('');
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [catalog, setCatalog] = useState<MarketAsset[]>();
-  const [attempt, retry] = useState(0);
-  const [error, setError] = useState(false);
+  const {data:catalog,isError:error,refetch:reloadAssets}=useCatalog();
   const [notice, setNotice] = useState('');
-  useEffect(() => {
-    const controller = new AbortController();
-    setError(false);
-    pages<AssetRow>('market-api/v1/assets', controller.signal).then(normaliseAssets).then(rows => {
-      if (!controller.signal.aborted) setCatalog(rows);
-    }).catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
-  }, [attempt]);
   const assets = visibleAssets(catalog || [], app.user);
   const groups = Array.from(new Set(assets.map(a => a.group).filter(Boolean))).sort();
   const inUniverse = (a:MarketAsset, c:Criteria) => {
@@ -88,9 +79,12 @@ export default function Screener() {
   }
   const fields = [...new Set(rulesOf(criteria).map(r=>r.field))];
   const rows = result ? assets.filter(a=>result.has(a.id)) : universe.filter(a=>passes(a,criteria));
+  const quote=(a:MarketAsset)=>result?result.get(a.id):latest.data?.quotes.get(a.id);
   const existing=target.trim() ? app.state.watchGroups?.find(g=>g.name===target.trim())?.ids ?? [] : app.state.watchlist;
-  const available = rows.filter(a => !existing.includes(a.id)).map(a => a.id);
-  const chosen = available.filter(id => selected.includes(id));
+  const existingIds=new Set(existing);
+  const selectedIds=new Set(selected);
+  const available = rows.filter(a=>!existingIds.has(a.id)).map(a=>a.id);
+  const chosen = available.filter(id=>selectedIds.has(id));
   function apply(next: Criteria) {
     setResult(undefined);setFailure('');setCriteria(next); setSelected([]); setNotice('');
   }
@@ -156,13 +150,18 @@ export default function Screener() {
       <Input list="screen-targets" aria-label="目标自选分组" placeholder="目标分组（默认：全部自选）" value={target} onChange={e=>{setTarget(e.target.value);setSelected([]);}}/>
       <datalist id="screen-targets">{app.state.watchGroups?.map(g=><option key={g.name} value={g.name}/>)}</datalist>
       <span role="status">{notice}</span>
-      {error ? <RetryNotice message="资产目录加载失败" onRetry={() => retry(n => n + 1)}/> : !catalog || (!result && hasRules(criteria) && !latest.data) ? <LoadingStatus message="正在加载资产目录"/> :
-        rows.length ? <div className="table-scroll"><table className="screen-results"><thead><tr><th><input type="checkbox" aria-label="全选可添加标的" disabled={!available.length}
-          checked={!!available.length && chosen.length === available.length} onChange={e => setSelected(e.target.checked ? available : [])}/></th>
-          <th>标的名称</th><th>资产类别</th><th>指标类型</th>{fields.map(f=><th className="numeric" key={f}>{f==='price'?'最新收盘价':'单日涨跌幅 (%)'}</th>)}{result && !!fields.length && <th>数据日期</th>}<th>自选状态</th></tr></thead>
-          <tbody>{rows.map(a => <tr key={a.id}><td><input type="checkbox" aria-label={'选择 ' + a.id} disabled={!available.includes(a.id)} checked={chosen.includes(a.id)}
-            onChange={e => setSelected(e.target.checked ? [...chosen, a.id] : chosen.filter(id => id !== a.id))}/></td>
-            <td><a href={'#/data?tab=history&asset=' + encodeURIComponent(a.id)}>{a.id}</a></td><td>{a.group || '—'}</td>
-            <td>{a.metric === 'close' ? '收盘价' : '收益率'}</td>{fields.map(f=>{const q=result?result.get(a.id):latest.data?.quotes.get(a.id);return <td className="numeric" key={f} title={q?.business_date}>{f==='price'?q?.value:q?.daily_return==null?'—':(q.daily_return>0?'+':'')+(100*q.daily_return).toFixed(2)}</td>;})}{result && !!fields.length && <td>{result.get(a.id)?.business_date}</td>}<td>{existing.includes(a.id) ? '已自选' : '—'}</td></tr>)}</tbody></table></div> : <p>没有匹配的标的</p>}
+      {error ? <RetryNotice message="资产目录加载失败" onRetry={()=>reloadAssets()}/> : !catalog || (!result && hasRules(criteria) && !latest.data) ? <LoadingStatus message="正在加载资产目录"/> :
+        rows.length ? <FinancialDataGrid label="资产筛选结果" rows={rows} columns={[
+          {id:'select',header:()=><input type="checkbox" aria-label="全选可添加标的" disabled={!available.length}
+            checked={!!available.length && chosen.length===available.length} onChange={e=>setSelected(e.target.checked?available:[])}/>,
+            cell:({row:{original:a}})=><input type="checkbox" aria-label={'选择 '+a.id} disabled={existingIds.has(a.id)}
+              checked={!existingIds.has(a.id)&&selectedIds.has(a.id)} onChange={e=>setSelected(e.target.checked?[...chosen,a.id]:chosen.filter(id=>id!==a.id))}/>},
+          {accessorKey:'id',header:'标的名称',cell:({row})=><a href={'#/data?tab=history&asset='+encodeURIComponent(row.original.id)}>{row.original.id}</a>},
+          {accessorKey:'group',header:'资产类别',cell:({row})=>row.original.group||'—'},
+          {accessorKey:'metric',header:'指标类型',cell:({row})=>row.original.metric==='close'?'收盘价':'收益率'},
+          ...fields.map(f=>quoteColumn(f,quote)),
+          ...(result && fields.length?[{id:'date',header:'数据日期',accessorFn:(a:MarketAsset)=>quote(a)?.business_date??'—'}]:[]),
+          {id:'status',header:'自选状态',accessorFn:a=>existingIds.has(a.id)?'已自选':'—'}
+        ]}/> : <p>没有匹配的标的</p>}
     </div></Card></>;
 }

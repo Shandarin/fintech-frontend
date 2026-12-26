@@ -22,7 +22,7 @@ export interface Annotation { id: string; assetId: string; date: string; regime:
 export interface PersistedState {
   annotations: Annotation[]; schema: 1; sessionUserId: string | null; users: User[]; rules: Rule[]; alerts: Alert[];
   features: Feature[]; sources: DataSource[]; issues: QualityIssue[]; watchlist: string[]; watchGroups?: {name:string; ids:string[]}[]; benchmarks: string[];
-  widgets: string[]; prefs: Preferences; imports: ImportedDataset[]; checkpoints: Checkpoint[];
+  widgets: string[]; dashboardDock?: import('./features/dashboard/grid').Board['dock']; dashboardGrid?: import('./features/dashboard/grid').Cell[]; prefs: Preferences; imports: ImportedDataset[]; checkpoints: Checkpoint[];
   audit: AuditEntry[]; modelVersion: string; apiLimit: number;
 }
 export interface StreamEvent { id: string; type: 'market.tick' | 'regime.updated' | 'alert.created'; at: string; payload: Record<string, unknown>; }

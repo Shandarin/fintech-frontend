@@ -10,7 +10,9 @@
 @import './pages/monitoring.css';
 @import './pages/financials.css';
 @import './refinements.css';
+@import 'dockview-react/dist/styles/dockview.css';
 @import './dashboard.css';
+@import './financial-grid.css';
 @import './shell.css';
 @import './pages/regime-heatmap.css';
 @import './pages/evidence.css';

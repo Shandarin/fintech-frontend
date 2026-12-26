@@ -15,7 +15,7 @@ export const DASHBOARD_WIDGETS = [
 ] as const;
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'realtime-watchlist', 'monitoring', 'performance', 'regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global', 'documents', 'shortcuts'];
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'realtime-watchlist', 'monitoring', 'performance', 'regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global', 'documents'];
 const known = new Set<string>(DASHBOARD_WIDGETS.map(widget => widget.id));
 const REGIME_EXPAND = ['regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global'] as const;
 
@@ -68,16 +68,4 @@ export function closeReturn(rows: readonly {value: string; daily_return: number 
   if (typeof last?.daily_return === 'number' && Number.isFinite(last.daily_return)) return last.daily_return;
   if (!last || !previous || !Number.isFinite(Number(last.value)) || !Number.isFinite(Number(previous.value)) || Number(previous.value) === 0) return null;
   return Number(last.value) / Number(previous.value) - 1;
-}
-
-/** Full-width cards separate independently stacked wide/narrow columns. */
-export function dashboardColumns(ids: readonly DashboardWidgetId[], span: (id: DashboardWidgetId) => 'wide' | 'narrow' | 'full') {
-  const sections: {full?:DashboardWidgetId;wide:DashboardWidgetId[];narrow:DashboardWidgetId[]}[] = [];
-  for(const id of ids) {
-    const size=span(id);
-    if(size==='full'){sections.push({full:id,wide:[],narrow:[]});continue;}
-    if(!sections.length || sections.at(-1)!.full)sections.push({wide:[],narrow:[]});
-    sections.at(-1)![size].push(id);
-  }
-  return sections;
 }

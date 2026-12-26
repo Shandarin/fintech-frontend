@@ -1,4 +1,4 @@
-# FinTech
+# MarketDots
 
 React + TypeScript 金融市场前端。界面采用 shadcn/ui 的 Base Nova 样式、Base UI 交互组件、Tailwind CSS 4 与 Lucide React 图标。行情和财务趋势使用 Highcharts，利润表桑基图使用 d3-sankey。
 

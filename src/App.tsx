@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { lazy, Suspense } from 'react';
 import { MonitorProvider } from './state/Monitoring';
 import { AppProvider, useApp } from './state/AppContext';
@@ -23,9 +24,15 @@ const pages = {
 function Workspace() {
   const { route, user } = useApp();
   const Page = pages[route];
+  return <Session key={user ? 'member:' + user.username : 'guest'}><Page/></Session>;
+}
+function Session({children}:{children:React.ReactNode}) {
+  const [client]=React.useState(()=>new QueryClient({defaultOptions:{queries:{
+    retry:1, refetchOnWindowFocus:false, gcTime:5*60_000,
+  }}}));
   // Dispose all previous subscriptions, dialogs and private data before switching accounts.
-  return <MonitorProvider key={user ? 'member:' + user.username : 'guest'}>
-    <Shell><Suspense fallback={<LoadingStatus/>}><Page/></Suspense></Shell>
-  </MonitorProvider>;
+  return <QueryClientProvider client={client}><MonitorProvider>
+    <Shell><Suspense fallback={<LoadingStatus/>}>{children}</Suspense></Shell>
+  </MonitorProvider></QueryClientProvider>;
 }
 export default function App() { return <AppProvider><Workspace/></AppProvider>; }

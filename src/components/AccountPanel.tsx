@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, Field, Modal } from './ui';
 import { Input } from './ui/input';
 import { useApp } from '../state/AppContext';
+import { Brand } from './Icon';
 import { login, logout } from '../services/identity';
 
 const roleNames = new Map([['MEMBER','普通用户'],['OPERATOR','操作员'], ['ANALYST','分析员'], ['VIEWER','访客']]);
@@ -39,6 +40,7 @@ export default function AccountPanel({ onClose }: { onClose: () => void }) {
   }
   return <Modal title={register?'注册账号':'账号登录'} onClose={onClose}>
     <form className="account-login" onSubmit={submit}>
+      <Brand large/>
       <Field label="用户名"><Input required name="username" autoComplete="username" pattern={register?'[a-zA-Z0-9_][a-zA-Z0-9._\\-]{2,63}':undefined} maxLength={64} disabled={busy}/></Field>
       {register && <small>用户名 3–64 位，可用英文字母、数字和下划线，中间或末尾也可用点和短横线。</small>}
       <Field label="密码"><Input required name="password" type="password" key={String(register)} autoComplete={register?'new-password':'current-password'} minLength={register?8:undefined} disabled={busy}/></Field>

@@ -1,3 +1,4 @@
+import { board } from '../features/dashboard/grid';
 import type { PersistedState } from '../types';
 import { initialState } from '../state/defaultState';
 import { sanitizeDashboardWidgets } from '../features/dashboard/widgets';
@@ -22,7 +23,10 @@ export function readState(): PersistedState {
     // Versions before dashboardVersion did not render their stored demo widget IDs.
     // Ignore them rather than converting retired demo panels into live market panels.
     if (saved.dashboardVersion === DASHBOARD_VERSION) {
-      base.widgets = sanitizeDashboardWidgets(saved.widgets);
+      const current=board(sanitizeDashboardWidgets(saved.widgets),saved.dashboardGrid,saved.dashboardDock);
+      base.widgets=current.ids;
+      base.dashboardDock=current.dock;
+      base.dashboardGrid=current.cells;
     } else if ([1, 2].includes(saved.dashboardVersion) && Array.isArray(saved.widgets)) {
       const previous = saved.dashboardVersion === 1 ? PREVIOUS_DEFAULT_WIDGETS : V2_DEFAULT;
       const wasDefault = saved.widgets.length === previous.length &&
@@ -39,7 +43,7 @@ export function readState(): PersistedState {
 }
 export function writeState(state: PersistedState): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schema: 2, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schema: 2, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, dashboardDock:state.dashboardDock, dashboardGrid:state.dashboardGrid, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
     return true;
   } catch { return false; }
 }

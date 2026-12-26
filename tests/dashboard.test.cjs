@@ -80,13 +80,23 @@ test('index panel spans grow at three and six cards; returns use previous close'
   state.benchmarks = []; storage.writeState(state); assert.deepEqual(storage.readState().benchmarks,[]);
 });
 
-test('wide and narrow cards stack independently while full-width cards keep their place',()=>{
-  const {dashboardColumns}=require('../.test-build/src/features/dashboard/widgets.js');
-  const sizes={benchmarks:'wide',monitoring:'narrow',documents:'wide',shortcuts:'narrow',tools:'full',intraday:'wide'};
-  assert.deepEqual(dashboardColumns(Object.keys(sizes),id=>sizes[id]),[
-    {wide:['benchmarks','documents'],narrow:['monitoring','shortcuts']},
-    {full:'tools',wide:[],narrow:[]},{wide:['intraday'],narrow:[]}
-  ]);
+test('legacy cards gain valid non-overlapping cells and saved geometry survives reload',()=>{
+  const {board}=require('../.test-build/src/features/dashboard/grid.js');
+  const ids=['benchmarks','realtime-watchlist','monitoring','tools'];
+  const cells=board(ids).cells;
+  assert.deepEqual(cells.map(c=>[c.x,c.y,c.w]),[[0,0,12],[0,5,8],[8,5,4],[0,13,12]]);
+  assert.deepEqual(board(ids,[{...cells[0],w:100}, {...cells[1],y:0}]).cells,cells);
+  const map=localStore({[storage.STORAGE_KEY]:JSON.stringify({dashboardVersion:3,widgets:ids})});
+  const state=storage.readState();
+  assert.deepEqual(state.widgets,ids);
+  state.dashboardGrid[3].h=7;
+  storage.writeState(state);
+  assert.equal(storage.readState().dashboardGrid[3].h,7);
+  const {saveLayout,readBoard}=require('../.test-build/src/features/dashboard/layouts.js');
+  map.set('slot',JSON.stringify(ids));
+  assert.deepEqual(readBoard('slot').cells,cells);
+  saveLayout('slot',ids,state.dashboardGrid);
+  assert.deepEqual(readBoard('slot').cells,state.dashboardGrid);
 });
 
 test('local template slots isolate names and persist only widget IDs, including the empty layout',async()=>{
@@ -105,4 +115,23 @@ test('local template slots isolate names and persist only widget IDs, including 
   assert.deepEqual(readLayout(key),[]);
   map.set(key,'["bogus"]');
   assert.equal(readLayout(key),undefined);
+});
+
+test('Dockview: preserve tab groups, strip unknown views, compact hidden rows and restore slots',()=>{
+  const {board,dockGrid}=require('../.test-build/src/features/dashboard/grid.js');
+  const {saveLayout,readBoard}=require('../.test-build/src/features/dashboard/layouts.js');
+  const ids=['benchmarks','realtime-watchlist','monitoring'];
+  const {cells}=board(ids);
+  const dock=dockGrid(cells);
+  assert.equal(dock.height,364);
+  assert.equal(dockGrid(cells.slice(1),dock).height,224);
+  dock.root.data[1]={type:'leaf',size:224,data:{id:'x',views:['unknown',ids[1],ids[2],ids[2]],activeView:ids[2]}};
+  const clean=dockGrid(cells,dock);
+  assert.deepEqual(clean.root.data[1].data.views,ids.slice(1));
+  assert.equal(clean.root.data[1].data.activeView,ids[2]);
+  assert.equal(dockGrid(cells,clean,[ids[0],ids[1]]).root.data[0].data.activeView,ids[1]);
+  localStore({});
+  saveLayout('slot',ids,cells,dock);
+  assert.deepEqual(readBoard('slot').dock,clean);
+  assert.equal(board([...ids,'tools'],cells,clean).dock.root.data.length,3);
 });

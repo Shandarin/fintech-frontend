@@ -4,11 +4,12 @@ import { Input } from './ui/input';
 import { useApp } from '../state/AppContext';
 import { login, logout } from '../services/identity';
 
-const roleNames = new Map([['OPERATOR','操作员'], ['ANALYST','分析员'], ['VIEWER','访客']]);
+const roleNames = new Map([['MEMBER','普通用户'],['OPERATOR','操作员'], ['ANALYST','分析员'], ['VIEWER','访客']]);
 const rights = new Map([['market:read','实时行情'], ['monitoring:read','查看监控'], ['monitoring:write','管理监控'], ['datasets:restricted','受限数据集']]);
 
 export default function AccountPanel({ onClose }: { onClose: () => void }) {
   const { user, notify } = useApp();
+  const [register,setRegister] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -25,23 +26,26 @@ export default function AccountPanel({ onClose }: { onClose: () => void }) {
     event.preventDefault();
     if (busy) return;
     const fields = new FormData(event.currentTarget);
+    if (register && new TextEncoder().encode(String(fields.get('password'))).length > 72) { setError('密码不能超过 72 字节'); return; }
     const controller = new AbortController();
     request.current = controller;
     setBusy(true); setError('');
     try {
-      await login(String(fields.get('username')), String(fields.get('password')), controller.signal);
-      if (!controller.signal.aborted) { onClose(); notify('已登录'); }
+      await login(String(fields.get('username')), String(fields.get('password')), controller.signal, register);
+      if (!controller.signal.aborted) { onClose(); notify(register?'注册成功，已登录':'已登录'); }
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof TypeError || !(cause instanceof Error) ? '登录暂不可用，请稍后重试' : cause.message);
+      if (!controller.signal.aborted) setError(cause instanceof TypeError || !(cause instanceof Error) ? '服务暂不可用，请稍后重试' : cause.message);
     } finally { if (!controller.signal.aborted) setBusy(false); }
   }
-  return <Modal title="账号登录" onClose={onClose}>
+  return <Modal title={register?'注册账号':'账号登录'} onClose={onClose}>
     <form className="account-login" onSubmit={submit}>
-      <Field label="用户名"><Input required name="username" autoComplete="username" maxLength={64} disabled={busy}/></Field>
-      <Field label="密码"><Input required name="password" type="password" autoComplete="current-password" disabled={busy}/></Field>
-      <small>登录仅在当前页面有效，刷新后需重新登录。</small>
+      <Field label="用户名"><Input required name="username" autoComplete="username" pattern={register?'[a-zA-Z0-9_][a-zA-Z0-9._\\-]{2,63}':undefined} maxLength={64} disabled={busy}/></Field>
+      {register && <small>用户名 3–64 位，可用英文字母、数字和下划线，中间或末尾也可用点和短横线。</small>}
+      <Field label="密码"><Input required name="password" type="password" key={String(register)} autoComplete={register?'new-password':'current-password'} minLength={register?8:undefined} disabled={busy}/></Field>
+      <small>{register?'密码至少 8 个字符，最多 72 字节。':'刷新页面后需重新登录。'}</small>
       {error && <p role="alert" className="monitor-error">{error}</p>}
-      <Button type="submit" variant="primary" busy={busy}>登录</Button>
+      <Button type="submit" variant="primary" busy={busy}>{register?'注册并登录':'登录'}</Button>
+      <Button variant="ghost" disabled={busy} onClick={()=>{setRegister(!register);setError('');}}>{register?'已有账号？去登录':'没有账号？立即注册'}</Button>
     </form>
   </Modal>;
 }

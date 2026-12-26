@@ -109,14 +109,14 @@ export default function Screener() {
         {name:target.trim(),ids:Array.from(new Set([...(state.watchGroups?.find(g=>g.name===target.trim())?.ids??[]),...chosen]))}] : state.watchGroups }), undefined, 'self');
     setNotice('已加入自选：' + chosen.length + ' 个标的'); setSelected([]);
   }
-  return <><PageHead title="资产筛选"/><Card title="千问筛选">
+  return <><PageHead title="资产筛选"/><Card title="AI筛选">
     <div className="card-inner screener-body">
     <form className="comparison-tools" onSubmit={e=>{e.preventDefault();void screen();}}>
       <Input aria-label="自然语言筛选" maxLength={500} value={text} disabled={busy} onChange={e=>setText(e.target.value)}
         placeholder="例如：中国权益中，单日涨幅至少 2%，收盘价低于 100" />
       <Button type="submit" variant="primary" busy={busy} disabled={!text.trim() || busy || !catalog}>筛选</Button>
     </form>
-    <small className="muted">条件发送至千问解析，按各标的最新行情筛选。支持名称、资产类别、收盘价和单日涨跌幅。</small>
+    <small className="muted">条件发送至AI解析，按各标的最新行情筛选。支持名称、资产类别、收盘价和单日涨跌幅。</small>
     {failure && <p role="alert">{failure} 已保留原筛选结果。</p>}
     </div></Card>
     <fieldset disabled={busy} style={{minWidth:0,border:0,padding:0,margin:0}}><Card title="筛选条件">

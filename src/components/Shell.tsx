@@ -145,7 +145,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </button>
         <div className="workbench-actions">
           <button className="workbench-user" type="button" aria-haspopup="dialog" aria-label={app.user ? '当前账号 ' + app.user.username : '账号登录'} onClick={() => setOverlay('account')}>
-            <Icon name="user" size={15}/><span>{app.user?.username ?? '登录'}</span>
+            <Icon name="user" size={15}/><span>{app.user?.username ?? '登录 / 注册'}</span>
           </button>
           <a className="workbench-settings" href="#/settings" aria-label="显示设置" title="显示设置" aria-current={app.route === 'settings' ? 'page' : undefined}>
             <Icon name="settings" size={16}/>

@@ -6,11 +6,11 @@ export type Criteria = { query: string; group: string; metric: string; rules?: N
 
 export const operators:Record<string,string>={gt:'>',gte:'≥',lt:'<',lte:'≤',eq:'='};
 const messages:Record<string,string>={
-  NOT_CONFIGURED:'后端尚未配置千问，请使用手动筛选。',
+  NOT_CONFIGURED:'后端尚未配置AI，请使用手动筛选。',
   MARKET_PROXY_NOT_CONFIGURED:'请先配置本地行情代理令牌。', DISABLED:'行情服务尚未配置访问令牌。',
   AI_QUEUED:'模型正在处理其他请求，请稍后重试。',AI_BUDGET_EXHAUSTED:'今日 AI 调用额度已用完。',
   UNSUPPORTED_CRITERIA:'无法完整解析条件，请指定资产类别、名称、最新收盘价或单日涨跌幅。',
-  EMPTY_CATALOG:'资产目录暂无可用记录。', AI_UNAVAILABLE:'千问暂时无法解析，请稍后重试。'
+  EMPTY_CATALOG:'资产目录暂无可用记录。', AI_UNAVAILABLE:'AI暂时无法解析，请稍后重试。'
 };
 
 export async function screenAssets(text:string, signal:AbortSignal) {

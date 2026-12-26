@@ -173,7 +173,8 @@ export function Documents(): React.ReactElement {
   </>;
 }
 
-export function AssetNews({ asset }: { asset: string }): React.ReactElement | null {
+export type AssetStory = Pick<Doc,'date_known'|'record_id'|'business_date'|'title'>;
+export function AssetNews({ asset, onStories }: { asset: string; onStories?: (items:AssetStory[])=>void }): React.ReactElement | null {
   const [rows, setRows] = useState<Pick<Doc, 'record_id' | 'business_date' | 'title'>[]>([]);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
@@ -185,7 +186,7 @@ export function AssetNews({ asset }: { asset: string }): React.ReactElement | nu
     requestJson('/market-api/v1', 'market/news?' + new URLSearchParams({ asset_id: asset, dataset: 'main', limit: '10' }), { signal: controller.signal }).then(response => {
       if (response.status !== 200) throw new Error('Invalid news response');
       const data = normaliseDocumentPage(response.body);
-      if (!controller.signal.aborted) setRows(data.items);
+      if (!controller.signal.aborted) { setRows(data.items); onStories?.(data.items); }
     }).catch(() => { if (!controller.signal.aborted) setError('相关资讯暂时无法加载'); });
     return () => controller.abort();
   }, [asset, reload]);

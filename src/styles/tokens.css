@@ -7,27 +7,40 @@
   -webkit-font-smoothing: antialiased;
   --bg: #ffffff;
   --surface: #ffffff;
-  --surface-soft: #f2f4f7;
-  --pane-bg: #f3f5f8;
-  --table-head: #eef1f5;
-  --ink: #141b24;
-  --text: #2c3846;
-  --muted: #5b6878;
-  --border: #d7dde5;
-  --hairline: #eaeef3;
-  --grid: #e8ecf1;
+  --surface-soft: #f4f4f5;
+  --surface-quiet: #fafafa;
+  --pane-bg: #fafafa;
+  --table-head: #f4f4f5;
+  --ink: #18181b;
+  --text: #3f3f46;
+  --ink-soft: #52525b;
+  --muted: #65656f;
+  --border: #e4e4e7;
+  --hairline: #efeff1;
+  --grid: #e4e4e7;
   --brand: #F0520F;
   --accent: #F0520F;
   --accent-dark: #c23e08;
-  --accent-soft: #fff2eb;
+  --accent-soft: #fff4ee;
   --positive: #15804a;
   --negative: #cb3837;
   --amber: #946114;
-  --radius: 0.25rem;
+  --radius: 6px;
+  --body-size: 13px;
+  --control-height: 32px;
+  --row-height: 36px;
+  --quote-size: 26px;
   --shadow: 0 6px 20px #0f172a18;
   --shell-bg: #161920;
   --shell-surface: #212631;
   --shell-border: #282f3c;
   --shell-text: #a5b0c0;
   --shell-ink: #f3f5f9;
+}
+
+.compact-density {
+  --body-size: 12px;
+  --control-height: 28px;
+  --row-height: 28px;
+  --quote-size: 22px;
 }

@@ -99,7 +99,7 @@ export function regimeExplanation(featureVersion?: string): string {
   return '状态旁的百分比表示模型对当前状态归属的相对支持度，无法用来判断下个交易日的涨跌。';
 }
 
-export type Prediction = { warning?: RallyWatch; risk_watch?: RiskWatch; state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
+export type Prediction = { processed_at?: string; event_id?: string; warning?: RallyWatch; risk_watch?: RiskWatch; state_id: number; business_date: string; close: string; state_name: string; probabilities: (number | null)[] };
 export type Observation = { business_date: string; features: Record<string, number> };
 export type Snapshot = { sessionId: string; rows: Prediction[]; observations: Observation[] };
 // A price level is not a return. New model features default to the API's own units.
@@ -150,6 +150,8 @@ export function predictionFrom(value: unknown): Prediction | undefined {
   const risk = riskWatch(value.risk_watch);
   return {
     ...(warning ? { warning } : {}),
+    ...(isText(value.processed_at) && Number.isFinite(Date.parse(value.processed_at)) ? {processed_at:value.processed_at} : {}),
+    ...(isText(value.event_id) ? {event_id:value.event_id} : {}),
     ...(risk ? { risk_watch: risk } : {}),
     business_date: value.business_date, close, state_id: value.state_id, state_name: value.state_name,
     // Preserve vector indices when an individual probability is missing or invalid.
@@ -163,6 +165,21 @@ export function observationFrom(value: unknown): Observation | undefined {
     isFiniteNumber(entry[1]) && (!isPercentFeature(entry[0]) || Number.isFinite(entry[1] * 100))));
   return Object.keys(features).length ? { business_date: value.business_date, features } : undefined;
 }
+/** An empty cursor follows the newest result. A fixed cursor never falls forward. */
+export function replayFrame(rows: Prediction[], day: string) {
+  const visible = day ? rows.filter(row => row.business_date <= day) : rows;
+  const changes = visible.filter((row,i) => i === 0 || row.state_id !== visible[i-1].state_id);
+  const start = changes.at(-1);
+  return {visible, selected:visible.at(-1), changes, streak:start ? visible.length-visible.indexOf(start) : undefined};
+}
+
+export function timelineDays(rows: Prediction[], features: Observation[]) {
+  const byDay = new Map(rows.map(row=>[row.business_date,row]));
+  const values = new Map(features.map(row=>[row.business_date,row.features]));
+  return [...new Set([...byDay.keys(),...values.keys()])].sort()
+    .map(day=>({day,prediction:byDay.get(day),features:values.get(day)}));
+}
+
 export function ordered<T extends { business_date: string }>(rows: T[]): T[] {
   return [...new Map(rows.map(row => [row.business_date, row])).values()].sort((a, b) => a.business_date.localeCompare(b.business_date));
 }

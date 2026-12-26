@@ -9,6 +9,15 @@ const documents = require('../.test-build/src/features/documents/model.js');
 const replay = require('../.test-build/src/features/replay/model.js');
 const quality = require('../.test-build/src/features/quality/model.js');
 const nav = require('../.test-build/src/config/navigation.js');
+test('filings require a verified equity identifier, never an index or a display name',()=>{
+  const asset = {id:'沪深300',group:'中国权益',metric:'close'};
+  for (const code of ['000300.SH','000001.SH','399001.SZ','510300.SH','AAPL','']) {
+    assert.equal(assets.filingSecurity({...asset,code}),undefined);
+  }
+  assert.deepEqual(assets.filingSecurity({...asset,id:'600519',code:'600519.SH'}),{market:'CN',symbol:'600519'});
+  assert.deepEqual(assets.filingSecurity({...asset,id:'EQUITY:XHKG:700'}),{market:'HK',symbol:'00700'});
+  assert.deepEqual(assets.filingSecurity({...asset,id:'EQUITY:US:AAPL'}),{market:'US',symbol:'AAPL'});
+});
 const palette = require('../.test-build/src/styles/palette.js');
 
 test('shared date and number guards reject invalid calendar days and nonnumeric prices', () => {
@@ -184,4 +193,20 @@ test('competition view uses the latest completed business date and longest match
   assert.equal(replay.latestReplay([model],sessions,'asset').session,full);
   const newer = {...full,end_date:'2026-05-04'};
   assert.equal(replay.latestReplay([model],[...sessions,newer],'asset').session,newer);
+});
+
+test('replay isolates visible history and aligns missing feature days without filling them',()=>{
+  const rows=['01','03','04','05'].map((day,i)=>({business_date:'2026-01-'+day,state_id:i<2?0:1}));
+  const frame=replay.replayFrame(rows,'2026-01-03');
+  assert.deepEqual(frame.visible,rows.slice(0,2));
+  assert.equal(frame.streak,2);
+  assert.deepEqual(frame.changes,[rows[0]]);
+  assert.equal(replay.replayFrame(rows,'').selected,rows[3]);
+  assert.equal(replay.replayFrame(rows,'2026-01-04').streak,1);
+  assert.equal(replay.replayFrame(rows,'2025-12-31').selected,undefined);
+  const days=replay.timelineDays(frame.visible,[{business_date:'2026-01-02',features:{momentum_5d:0}}]);
+  assert.equal(days[0].features,undefined);
+  assert.equal(days[1].features.momentum_5d,0);
+  assert.equal(days[1].prediction,undefined);
+  assert.equal(days[2].prediction,rows[1]);
 });

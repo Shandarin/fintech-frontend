@@ -40,7 +40,7 @@ test('dashboard preferences: ignore retired demo cards and preserve a deliberate
   assert.equal(storage.writeState(migrated),true);
   assert.deepEqual(storage.readState().widgets,[]);
   const saved = JSON.parse(global.localStorage.getItem(storage.STORAGE_KEY));
-  assert.equal(saved.dashboardVersion,2);
+  assert.equal(saved.dashboardVersion,3);
   assert(!saved.users && !saved.alerts && !saved.sessionUserId);
 });
 test('dashboard preferences: upgrade the stored old default once', () => {
@@ -61,6 +61,7 @@ test('dashboard preferences: selected IDs and order survive reload, malformed ID
   localStore();
   const starting = storage.readState();
   assert.deepEqual(starting.widgets, dashboard.DEFAULT_DASHBOARD_WIDGETS);
+  assert.deepEqual(starting.widgets.slice(0,3), ['benchmarks','realtime-watchlist','monitoring']);
   starting.widgets = ['tools','documents','benchmarks'];
   storage.writeState(starting);
   assert.deepEqual(storage.readState().widgets,['tools','documents','benchmarks']);

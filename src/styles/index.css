@@ -14,6 +14,8 @@
 @import './shell.css';
 @import './pages/regime-heatmap.css';
 @import './pages/evidence.css';
+@import './pages/asset-detail.css';
+@import './assistant.css';
 @source "../";
 
 @theme inline {

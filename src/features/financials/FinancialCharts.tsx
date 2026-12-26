@@ -1,26 +1,35 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Highcharts from 'highcharts/highstock.js';
 import { FinancialBreakdown } from './FinancialBreakdown';
+import { incomeFlow } from './incomeFlow';
 import { IncomeSankey } from './IncomeSankey';
 import { SavedViews } from '../../components/SavedViews';
 import { Input } from '../../components/ui/input';
-import { Button, Card, Field } from '../../components/ui';
+import { downloadCsv } from '../../lib/files';
+import { Button, Card, Field, Tabs } from '../../components/ui';
 import { NativeSelect } from '../../components/ui/native-select';
 import { Table } from '../../components/ui/table';
 import { Icon } from '../../components/Icon';
 import { CHART_COLORS } from '../../styles/palette';
-import { basisNames, factName, groupPeriods, metricNames, profitBridge, sourceLink, type Period } from './model';
+import { basisNames, factName, groupPeriods, metricNames, margins, yearChange, priorYear, statementGroups, profitBridge, sourceLink, type Period } from './model';
 
 const revenueSeries = ['revenue', 'gross_profit', 'operating_profit'];
 const cashSeries = ['net_income', 'operating_cash_flow'];
 const parentCashSeries = ['net_income_parent', 'operating_cash_flow'];
 const mixedCashSeries = ['net_income', 'net_income_parent', 'operating_cash_flow'];
 const amount = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 });
-const millions = 1_000_000;
+const units = new Map([[1,'原币'],[1e4,'万'],[1e6,'百万'],[1e8,'亿']]);
+const signed = (n:number) => (n>0?'+':'') + n.toFixed(2);
+function displayAmount(raw:string,scale:number) {
+  if(scale===1)return raw;
+  const value=Number(raw)/scale;
+  if(value!==0 && Math.abs(value)<0.0005)return value>0?'<0.001':'>−0.001';
+  return amount.format(value);
+}
 
 export function FinancialCharts({ periods }: { periods: Period[] }) {
-  const groups = groupPeriods(periods);
-  const keyOf = (period: Period) => period.basis + '/' + period.currency;
+  const groups = groupPeriods(periods.filter(p=>Object.keys(p.facts).length));
+  const keyOf = (period: Period) => [period.filing.market,period.filing.symbol,period.basis,period.currency].join('/');
   const [choice, setChoice] = useState('');
   const active = groups.find(group => keyOf(group[0]) === choice) ?? groups[0];
   if (!active) return null;
@@ -48,51 +57,123 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
   const [query, setQuery] = useState('');
   const [trend, setTrend] = useState('');
   const labels = new Map(periods.flatMap(p => Object.entries(p.facts).map(([key,f]) => [key,factName(key,f)] as const)));
-  const unit = '百万 ' + selected.currency;
+  const [section,setSection]=useState('overview');
+  const [scale,setScale]=useState(1e6);
+  const unit = units.get(scale) + ' ' + selected.currency;
+  const previous = priorYear(selected,periods);
+  const ratios = margins(selected);
+  const priorRatios = previous ? margins(previous) : [];
+  const statements = statementGroups.map(group=>({...group,keys:group.keys.filter(k=>labels.has(k))})).filter(group=>group.keys.length);
+  const flow=React.useMemo(()=>incomeFlow(selected),[selected]);
+  const bridge=profitBridge(periods.filter(p=>p.end_date<=selected.end_date));
+  const columns=periods.slice().reverse().map(period=>({period,prior:priorYear(period,periods)}));
+  const views = [
+    {id:'overview',label:'财务概览'},
+    ...(statements.length ? [{id:'statements',label:'三大报表'}] : []),
+    ...(flow.links.length || bridge.length ? [{id:'visual',label:'财务可视化'}] : []),
+    {id:'compare',label:'历史对比'},
+    {id:'sources',label:'科目与出处'}
+  ];
+  const view = views.some(v=>v.id===section)?section:'overview';
+  function exportFacts(){
+    const {market,symbol}=selected.filing;
+    downloadCsv([market,symbol,basisNames[selected.basis],selected.currency].join('-')+'.csv',
+      ['市场','证券代码','报告期末','口径','币种','科目 ID','科目','原文标签','原始金额','披露日期','原件 ID','原件链接','识别方式'],
+      periods.flatMap(p=>Object.entries(p.facts).map(([key,f])=>[market,symbol,p.end_date,basisNames[p.basis],p.currency,key,factName(key,f),f.label,f.value,p.filing.filing_date,p.filing.id,sourceLink(p.filing,f),f.ocr?'OCR':'原文'])));
+  }
+
   const hasGroupIncome = periods.some(p => p.facts.net_income);
   const parentOnly = periods.some(p => !p.facts.net_income && p.facts.net_income_parent);
   const cashMetrics = hasGroupIncome ? (parentOnly ? mixedCashSeries : cashSeries) : parentCashSeries;
   const headlineMetrics = ['revenue', 'operating_profit', selected.facts.net_income ? 'net_income' : 'net_income_parent', 'operating_cash_flow']
     .filter(key => selected.facts[key]);
+  if(!headlineMetrics.length)headlineMetrics.push(...Object.keys(selected.facts).slice(0,4));
+  const comparisonKeys=keys.filter(key=>labels.has(key));
   return <>
     <header className="financials-analysis-head">
-      <div><h2>财务表现</h2><span className="filings-meta">{selected.filing.symbol} · {periods.length} 个报告期</span></div>
+      <div><h2>{selected.filing.market} · {selected.filing.symbol} · {basisNames[selected.basis]} · {selected.currency}</h2><span className="filings-meta">{periods.length} 个报告期 · 披露于 {selected.filing.filing_date}</span></div>
       <div className="financials-period-controls">{basisControl}<Field label="报告期末">
         <NativeSelect value={selected.end_date} onChange={e => pick(e.target.value, '')}>{periods.map(period =>
           <option key={period.end_date}>{period.end_date}</option>)}</NativeSelect>
-      </Field></div>
+      </Field>
+      {view!=='sources' && <Field label="金额单位"><NativeSelect value={scale} onChange={e=>setScale(Number(e.target.value))}>
+        {Array.from(units,([value,label])=><option key={value} value={value}>{label}</option>)}
+      </NativeSelect></Field>}
+      <Button icon="download" onClick={exportFacts}>导出原值</Button>
+      </div>
     </header>
-    {headlineMetrics.length > 0 && <div className="filings-metrics" aria-label="所选报告期关键指标">{headlineMetrics.map(key => {
-      const fact = selected.facts[key];
-      return <a key={key} href={sourceLink(selected.filing, fact)} target="_blank" rel="noopener noreferrer"
-        title={metricNames[key] + ' · ' + fact.value + ' ' + selected.currency + ' · 查看原件'}>
-        <span>{metricNames[key]}<Icon name="external" size={12}/></span>
-        <strong>{amount.format(Number(fact.value) / millions)}</strong><small>{unit}</small>
-      </a>;
-    })}</div>}
-    <Card title="我的重点指标">
+    <Tabs items={views} value={view} onChange={setSection}/>
+    {view==='overview' && <>
+      {headlineMetrics.length>0 && <div className="filings-metrics" aria-label="所选报告期关键指标">{headlineMetrics.map(key=>{
+        const fact=selected.facts[key];
+        const change=yearChange(fact,previous?.facts[key]);
+        return <a key={key} href={sourceLink(selected.filing,fact)} target="_blank" rel="noopener noreferrer"
+          title={fact.label+' · '+fact.value+' '+selected.currency+' · 查看原件'}>
+          <span>{factName(key,fact)}<Icon name="external" size={12}/></span>
+          <strong>{displayAmount(fact.value,scale)}</strong>
+          <small>{unit}{fact.ocr?' · OCR':''}</small>
+          {change!==undefined && <small className={change>0?'positive':change<0?'negative':''}>同比 {signed(change)}%</small>}
+        </a>;
+      })}</div>}
+      {ratios.length>0 && <dl className="fundamental-ratios">{ratios.map(r=>{
+        const prior=priorRatios.find(p=>p.key===r.key);
+        return <div key={r.key}><dt>{r.label}</dt><dd>{r.value.toFixed(2)}%
+          {prior && <small>同比 {signed(r.value-prior.value)} 个百分点</small>}</dd></div>;
+      })}</dl>}
+      <div className="financials-chart-grid">
+        <MetricChart periods={periods} metrics={revenueSeries} title="经营趋势" type="line" unit={unit} scale={scale} pick={pick}
+          selected={selected} metric={picked.metric}/>
+        <MetricChart periods={periods} metrics={cashMetrics} title="净利润与经营现金流" type="column" unit={unit} scale={scale} pick={pick}
+          selected={selected} metric={picked.metric}/>
+      </div>
+      <FinancialBreakdown selected={selected} periods={periods} scale={scale} unit={unit}/>
+    </>}
+    {view==='visual' && <>
+      <IncomeSankey key={selected.filing.id + selected.end_date} period={selected} periods={periods} graph={flow} unit={unit} scale={scale}/>
+      <ProfitBridge steps={bridge} unit={unit} scale={scale}/>
+    </>}
+    {view==='statements' && <>
+      <div className="filings-meta">按原件已提取科目展示。点击科目查看趋势，点击金额核对原件。同比仅在上年同期基数为正时显示。</div>
+      {trend && labels.has(trend) && <MetricChart periods={periods} metrics={[trend]} title={labels.get(trend)!} type="line" unit={unit} scale={scale} pick={pick} selected={selected} metric={trend}/>}
+      {statements.map(group=><Card key={group.title} title={group.title} action={<span className="filings-meta">{unit}</span>}>
+        <div className="table-scroll"><Table className="data-table fundamental-table">
+          <thead><tr><th scope="col">科目</th>{columns.map(({period:p})=><th key={p.end_date} scope="col" className="numeric">
+            <button type="button" aria-pressed={p===selected} onClick={()=>pick(p.end_date,trend)}>{p.end_date}</button>
+          </th>)}</tr></thead>
+          <tbody>{group.keys.map(key=><tr key={key}>
+            <th scope="row"><button type="button" aria-pressed={trend===key} onClick={()=>setTrend(trend===key?'':key)}>
+              {labels.get(key)}<TrendBars periods={periods} metric={key}/>
+            </button></th>
+            {columns.map(({period:p,prior})=>{
+              const fact=p.facts[key];
+              const change=yearChange(fact,prior?.facts[key]);
+              return <td key={p.end_date} className={'numeric'+(selected===p?' selected-period':'')}>
+                {fact?<><a href={sourceLink(p.filing,fact)} target="_blank" rel="noopener noreferrer"
+                  title={fact.label+' · '+fact.value+' '+p.currency+' · 披露于 '+p.filing.filing_date}>
+                  {displayAmount(fact.value,scale)}{fact.ocr?' *':''}</a>
+                  {change!==undefined && <small>同比 {signed(change)}%</small>}</>:'—'}
+              </td>;
+            })}
+          </tr>)}</tbody>
+        </Table></div>
+      </Card>)}
+      {periods.some(p=>Object.values(p.facts).some(f=>f.ocr)) && <small>* OCR 补充科目，请核对原件。</small>}
+    </>}
+
+    {view==='compare' && <Card title="我的重点指标">
       <SavedViews title="财报模板" storageKey="fintech.filing.views" value={keys} load={setKeys}
         valid={v => Array.isArray(v) && v.every(k => typeof k === 'string')}/>
       <Input aria-label="搜索财报指标" placeholder="搜索财报指标" value={query} onChange={e => setQuery(e.target.value)}/>
       <NativeSelect aria-label="添加指标" value="" onChange={e => { if(e.target.value) setKeys([...keys,e.target.value]); }}>
         <option value="">添加指标</option>{Array.from(labels).filter(([k,v]) => !keys.includes(k) && (k+v).toLowerCase().includes(query.toLowerCase())).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</NativeSelect>
-      <div className="table-scroll"><Table className="data-table highlight-table"><thead><tr><th>科目（{selected.currency}）</th>{periods.map(p => <th key={p.end_date}>{p.end_date}</th>)}</tr></thead>
-      <tbody>{keys.map((k,i) => <tr key={k}><th><Button variant="ghost" onClick={() => setTrend(k)}><TrendBars periods={periods} metric={k}/>{labels.get(k) || metricNames[k] || k}</Button>
-        <Button disabled={!i} aria-label={'上移 '+k} onClick={() => { const next=[...keys]; [next[i-1],next[i]]=[next[i],next[i-1]]; setKeys(next); }}>↑</Button>
+      {comparisonKeys.length>0 && <div className="table-scroll"><Table className="data-table highlight-table fundamental-table"><thead><tr><th>科目（{unit}）</th>{periods.map(p => <th key={p.end_date}>{p.end_date}</th>)}</tr></thead>
+      <tbody>{comparisonKeys.map(k => <tr key={k}><th><Button variant="ghost" onClick={() => setTrend(k)}><TrendBars periods={periods} metric={k}/>{labels.get(k) || metricNames[k] || k}</Button>
+        <Button disabled={k===comparisonKeys[0]} aria-label={'上移 '+k} onClick={() => { const next=[...keys], i=next.indexOf(k), j=next.indexOf(comparisonKeys[comparisonKeys.indexOf(k)-1]); [next[j],next[i]]=[next[i],next[j]]; setKeys(next); }}>↑</Button>
         <Button aria-label={'移除 '+k} onClick={() => setKeys(keys.filter(key=>key!==k))}>×</Button></th>
-        {periods.map(p => <td key={p.end_date}>{p.facts[k]?.value ?? '—'}</td>)}</tr>)}</tbody></Table></div>
-      {trend && keys.includes(trend) && <MetricChart periods={periods} metrics={[trend]} title={labels.get(trend) || trend} type="line" unit={unit} pick={pick} selected={selected} metric={trend}/>}
-    </Card>
-    <IncomeSankey key={selected.filing.id + selected.end_date} period={selected} periods={periods}/>
-    <div className="financials-chart-grid">
-      <MetricChart periods={periods} metrics={revenueSeries} title="经营趋势" type="line" unit={unit} pick={pick}
-        selected={selected} metric={picked.metric}/>
-      <MetricChart periods={periods} metrics={cashMetrics} title="净利润与经营现金流" type="column" unit={unit} pick={pick}
-        selected={selected} metric={picked.metric}/>
-    </div>
-    <ProfitBridge periods={periods.filter(p => p.end_date <= selected.end_date)} unit={unit}/>
-    <FinancialBreakdown selected={selected} periods={periods}/>
-    <Card title="科目与出处" action={<span className="filings-meta">{selected.end_date} · {Object.keys(selected.facts).length} 项</span>}>
+        {periods.map(p => <td key={p.end_date}>{p.facts[k]?displayAmount(p.facts[k].value,scale):'—'}</td>)}</tr>)}</tbody></Table></div>}
+      {trend && comparisonKeys.includes(trend) && <MetricChart periods={periods} metrics={[trend]} title={labels.get(trend) || trend} type="line" unit={unit} scale={scale} pick={pick} selected={selected} metric={trend}/>}
+    </Card>}
+    {view==='sources' && <Card title="科目与出处" action={<span className="filings-meta">{selected.end_date} · {Object.keys(selected.facts).length} 项</span>}>
       <div className="filings-source"><Icon name="file" size={15}/><a href={selected.filing.source_url} target="_blank" rel="noopener noreferrer">{selected.filing.title}</a>
         <span>披露于 <time dateTime={selected.filing.filing_date}>{selected.filing.filing_date}</time></span></div>
       <div className="table-scroll"><Table className="data-table filings-facts-table"><thead><tr>
@@ -102,12 +183,12 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
           <td className="numeric">{fact.value}</td><td><a href={sourceLink(selected.filing, fact)} target="_blank"
             rel="noopener noreferrer">{fact.ocr ? 'OCR · ' : ''}{fact.page ? 'PDF 第 ' + fact.page + ' 页' : fact.anchor ? '查看标签' : '打开原件'}</a></td></tr>
       )}</tbody></Table></div>
-    </Card>
+    </Card>}
   </>;
 }
 
-function MetricChart({ periods, metrics, title, type, unit, pick, selected, metric }: {
-  periods: Period[]; metrics: string[]; title: string; type: 'line' | 'column'; unit: string;
+function MetricChart({ periods, metrics, title, type, unit, scale, pick, selected, metric }: {
+  periods: Period[]; metrics: string[]; title: string; type: 'line' | 'column'; unit: string; scale:number;
   pick: (day: string, metric: string) => void; selected: Period; metric: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -128,25 +209,24 @@ function MetricChart({ periods, metrics, title, type, unit, pick, selected, metr
         click() { pick(periods[this.x].end_date, this.series.options.id!); },
       } } }, column: { borderWidth: 0, maxPointWidth: 39 }, line: { lineWidth: 2, marker: { enabled: true, radius: 3 } } },
       series: available.map((key, index) => ({
-        id: key, type, name: metricNames[key], color: CHART_COLORS[index],
-        data: periods.map(p => p.facts[key] ? Number(p.facts[key].value) / millions : null),
+        id: key, type, name: metricNames[key] ?? title, color: CHART_COLORS[index],
+        data: periods.map(p => p.facts[key] ? Number(p.facts[key].value) / scale : null),
       })),
     });
     return () => chart.destroy();
-  }, [periods, metrics, type, unit, pick]);
+  }, [periods, metrics, type, unit, scale, pick]);
   if (!keys.length) return null;
   const fact = metrics.includes(metric) && selected.facts[metric];
   return <Card title={title} className="financials-chart" action={<span className="filings-meta">{unit}</span>}
     subtitle="点击图中数据点，可以切换报告期并查看该科目的原件。">
     <div ref={host} role="img" aria-label={title + '，单位' + unit + '。各期原值见科目与出处。'}/>
-    {fact && <div className="filings-chart-point" role="status"><span>{selected.end_date} · {metricNames[metric]}</span>
+    {fact && <div className="filings-chart-point" role="status"><span>{selected.end_date} · {factName(metric,fact)}</span>
       <a href={sourceLink(selected.filing, fact)} target="_blank" rel="noopener noreferrer">查看原件<Icon name="external" size={12}/></a>
     </div>}
   </Card>;
 }
 
-function ProfitBridge({ periods, unit }: { periods: Period[]; unit: string }) {
-  const steps = profitBridge(periods);
+function ProfitBridge({ steps, unit, scale }: { steps: ReturnType<typeof profitBridge>; unit: string; scale:number }) {
   if (!steps.length) return null;
   const min = Math.min(0, ...steps.flatMap(step => [step.from, step.to]));
   const max = Math.max(0, ...steps.flatMap(step => [step.from, step.to]));
@@ -161,7 +241,7 @@ function ProfitBridge({ periods, unit }: { periods: Period[]; unit: string }) {
           <i className="filings-bridge-zero" style={{ left: position(0) }}/>
           <i className={'filings-bridge-bar ' + (step.total ? 'total' : value >= 0 ? 'gain' : 'loss')}
             style={{ left: position(Math.min(step.from, step.to)), width: Math.abs(value) / span * 100 + '%' }}/>
-        </div><strong>{!step.total && value > 0 ? '+' : ''}{amount.format(value / millions)}</strong>
+        </div><strong>{!step.total && value > 0 ? '+' : ''}{amount.format(value / scale)}</strong>
       </div>;
     })}</div>
   </Card>;

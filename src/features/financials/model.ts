@@ -7,7 +7,7 @@ export const metricNames: Record<string, string> = {
   revenue: '营业收入', gross_profit: '毛利', operating_profit: '营业利润', net_income: '净利润（合并）',
   net_income_parent: '归母净利润', operating_cash_flow: '经营活动现金流量净额', cost_of_revenue: '营业成本',
   selling_expense: '销售费用', administrative_expense: '管理费用', sga_expense: '销售及管理费用', research_expense: '研发费用',
-  income_tax: '所得税费用',
+  income_tax: '所得税费用', assets: '资产总计', equity: '所有者权益合计', equity_parent: '归母权益',
 };
 
 export type Filing = {
@@ -86,7 +86,7 @@ export function sourceLink(filing: Filing, fact?: Fact): string {
 export function groupPeriods(periods: Period[]): Period[][] {
   const groups = new Map<string, Map<string, Period>>();
   for (const period of periods) {
-    const key = period.basis + '/' + period.currency;
+    const key = [period.filing.market, period.filing.symbol, period.basis, period.currency].join('/');
     const dates = groups.get(key) ?? new Map<string, Period>();
     // Keep a complete column from the latest selected disclosure, including restatements.
     const existing = dates.get(period.end_date);
@@ -96,27 +96,52 @@ export function groupPeriods(periods: Period[]): Period[][] {
   return [...groups.values()].map(dates => [...dates.values()].sort((a, b) => a.end_date.localeCompare(b.end_date)));
 }
 
+export const statementGroups = [
+  {title:'利润表', keys:['revenue','cost_of_revenue','gross_profit','selling_expense','administrative_expense','sga_expense','research_expense','operating_profit','income_tax','net_income','net_income_parent']},
+  {title:'资产负债表', keys:['assets','equity','equity_parent']},
+  {title:'现金流量表', keys:['operating_cash_flow']},
+];
+
+export function priorYear(current: Period, periods: Period[]) {
+  const matches = periods.filter(p => {
+    const gap = (Date.parse(current.end_date) - Date.parse(p.end_date)) / 86400000;
+    return p.basis === current.basis && p.currency === current.currency && p.filing.symbol === current.filing.symbol
+      && p.filing.market === current.filing.market && gap >= 350 && gap <= 380;
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function yearChange(current?: Fact, previous?: Fact) {
+  if (!current || !previous || Number(previous.value) <= 0) return;
+  const value = (Number(current.value) / Number(previous.value) - 1) * 100;
+  return Number.isFinite(value) ? value : undefined;
+}
+
+export function margins(period: Period) {
+  const revenue = Number(period.facts.revenue?.value);
+  if (!(revenue > 0)) return [];
+  return [['gross_profit','毛利率'],['operating_profit','营业利润率'],['net_income','净利率'],['operating_cash_flow','经营现金流 / 营收']]
+    .flatMap(([key,label]) => {
+      const value = Number(period.facts[key]?.value) / revenue * 100;
+      return Number.isFinite(value) ? [{key,label,value}] : [];
+    });
+}
+
 export type BridgeStep = { label: string; from: number; to: number; total?: boolean };
 export function profitBridge(periods: Period[]): BridgeStep[] {
   const current = periods.at(-1);
   if (!current?.facts.operating_profit) return [];
-  const endTime = Date.parse(current.end_date);
-  // Match the previous fiscal year's equivalent reporting period (including 52/53-week years).
-  const candidates = periods.filter(p => {
-    const days = (endTime - Date.parse(p.end_date)) / 86400000;
-    return p.currency === current.currency && p.basis === current.basis && days >= 350 && days <= 380;
-  });
-  if (candidates.length !== 1 || !candidates[0].facts.operating_profit) return [];
-  const previous = candidates[0];
+  const previous = priorYear(current, periods);
+  if (!previous?.facts.operating_profit) return [];
   const currentFacts = current.facts;
   const start = Number(previous.facts.operating_profit.value);
   const end = Number(current.facts.operating_profit.value);
   const steps: BridgeStep[] = [{ label: previous.end_date + ' 营业利润', from: 0, to: start, total: true }];
   let running = start;
-  function delta(key: string) {
+  const delta = (key: string) => {
     const left = previous.facts[key], right = currentFacts[key];
     return left && right ? Number(right.value) - Number(left.value) : undefined;
-  }
+  };
   function step(label: string, change: number) {
     steps.push({ label, from: running, to: running + change });
     running += change;
@@ -145,13 +170,9 @@ export function profitBridge(periods: Period[]): BridgeStep[] {
 
 export function dupont(current: Period, periods: Period[]) {
   if (current.basis !== 'annual') return;
-  const previous = periods.filter(p => {
-    const gap = (Date.parse(current.end_date) - Date.parse(p.end_date)) / 86400000;
-    return p.basis === 'annual' && p.currency === current.currency && p.filing.symbol === current.filing.symbol
-      && p.filing.market === current.filing.market && gap >= 350 && gap <= 380;
-  });
-  if (previous.length !== 1) return;
-  const prior = previous[0].facts, facts = current.facts;
+  const previous = priorYear(current, periods);
+  if (!previous) return;
+  const prior = previous.facts, facts = current.facts;
   const parent = !!(facts.net_income_parent && facts.equity_parent && prior.equity_parent);
   const income = Number(facts[parent ? 'net_income_parent' : 'net_income']?.value);
   const equityKey = parent ? 'equity_parent' : 'equity';

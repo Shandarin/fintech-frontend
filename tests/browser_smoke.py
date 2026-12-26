@@ -84,7 +84,7 @@ with sync_playwright() as pw:
     run('empty API: no financial placeholders or legacy demo state', empty_overview)
 
     def route_checks():
-        for route, title in [('overview','市场总览'),('data','行情中心'),('features','市场研究'),('regimes','市场回放'),('quality','数据管理'),('lineage','数据溯源'),('api','API 访问'),('settings','显示设置')]:
+        for route, title in [('overview','市场总览'),('data','宏观数据'),('features','市场研究'),('regimes','市场回放'),('quality','数据管理'),('lineage','数据溯源'),('api','API 访问'),('settings','显示设置')]:
             go(route)
             expect(page.locator('h1')).to_have_text(title)
             assert not page.evaluate('document.documentElement.scrollWidth > innerWidth'), route
@@ -123,19 +123,24 @@ with sync_playwright() as pw:
         link = page.get_by_role('navigation', name='主要导航').get_by_role('link', name='财报分析', exact=True)
         link.click()
         expect(link).to_have_attribute('aria-current', 'page')
-        expect(page.get_by_role('tab', name='财报分析', exact=True)).to_have_attribute('aria-selected', 'true')
-        page.get_by_role('tab', name='行情', exact=True).click()
+        expect(page.locator('h1')).to_have_text('财报分析')
+        nav = page.get_by_role('navigation', name='主要导航')
+        nav.get_by_role('link', name='资讯研报', exact=True).click()
+        expect(page.locator('h1')).to_have_text('资讯研报')
+        nav.get_by_role('link', name='宏观数据', exact=True).click()
+        expect(page.get_by_role('tab', name='财报分析', exact=True)).to_have_count(0)
+        expect(page.get_by_role('tab', name='资讯研报', exact=True)).to_have_count(0)
         expect(link).not_to_have_attribute('aria-current', 'page')
     run('financials has a direct navigation entry with accurate current state', financials_navigation)
 
     def keyboard_tabs():
         go('data?tab=history')
-        page.get_by_role('tab', name='行情', exact=True).focus()
+        page.get_by_role('tab', name='历史行情', exact=True).focus()
         page.keyboard.press('ArrowRight')
-        expect(page.get_by_role('tab', name='宏观', exact=True)).to_be_focused()
-        expect(page.get_by_role('tab', name='宏观', exact=True)).to_have_attribute('aria-selected','true')
+        expect(page.get_by_role('tab', name='指标数据', exact=True)).to_be_focused()
+        expect(page.get_by_role('tab', name='指标数据', exact=True)).to_have_attribute('aria-selected','true')
         assert 'tab=macro' in page.url
-        for label in ['经济日历','资讯研报','行情']:
+        for label in ['数据来源','经济日历','行情']:
             page.get_by_role('tab', name=label, exact=True).click()
             page.wait_for_timeout(160)
             assert page.locator('tbody tr,.highcharts-container,.macro-series,.document-list-item').count() == 0
@@ -208,9 +213,10 @@ with sync_playwright() as pw:
         nav = page.get_by_role('navigation', name='移动导航')
         expect(nav).to_be_visible()
         expect(nav.get_by_role('link', name='财报分析', exact=True)).to_have_attribute('href', '#/data?tab=financials')
-        nav.get_by_role('link', name='行情中心', exact=True).click()
+        expect(nav.get_by_role('link', name='资讯研报', exact=True)).to_have_attribute('href', '#/data?tab=news')
+        nav.get_by_role('link', name='宏观数据', exact=True).click()
         expect(nav).to_have_count(0)
-        expect(page.locator('h1')).to_have_text('行情中心')
+        expect(page.locator('h1')).to_have_text('宏观数据')
         go('overview')
         page.screenshot(path=str(ARTIFACTS/'mobile.png'), full_page=True)
         page.set_viewport_size({'width':1440,'height':1024})

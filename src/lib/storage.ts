@@ -6,7 +6,8 @@ import { sanitizeDashboardWidgets } from '../features/dashboard/widgets';
 // Never rehydrate market data, accounts, permissions, alerts or model outputs from it.
 export const STORAGE_KEY = 'fintech.preferences.v2';
 const LEGACY_KEY = 'regimelab.workspace.v1';
-const DASHBOARD_VERSION = 2;
+const DASHBOARD_VERSION = 3;
+const V2_DEFAULT = ['monitoring', 'realtime-watchlist', 'intraday', 'benchmarks', 'performance', 'regime', 'documents', 'shortcuts', 'tools'];
 const PREVIOUS_DEFAULT_WIDGETS = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
 export function readState(): PersistedState {
   const base = initialState();
@@ -22,10 +23,10 @@ export function readState(): PersistedState {
     // Ignore them rather than converting retired demo panels into live market panels.
     if (saved.dashboardVersion === DASHBOARD_VERSION) {
       base.widgets = sanitizeDashboardWidgets(saved.widgets);
-    } else if (saved.dashboardVersion === 1 && Array.isArray(saved.widgets)) {
-      // Version 1 saved the default layout even if the user never edited it.
-      const wasDefault = saved.widgets.length === PREVIOUS_DEFAULT_WIDGETS.length &&
-        PREVIOUS_DEFAULT_WIDGETS.every((id, index) => saved.widgets[index] === id);
+    } else if ([1, 2].includes(saved.dashboardVersion) && Array.isArray(saved.widgets)) {
+      const previous = saved.dashboardVersion === 1 ? PREVIOUS_DEFAULT_WIDGETS : V2_DEFAULT;
+      const wasDefault = saved.widgets.length === previous.length &&
+        previous.every((id, index) => saved.widgets[index] === id);
       if (!wasDefault) base.widgets = sanitizeDashboardWidgets(saved.widgets);
     }
     if (Array.isArray(saved.benchmarks)) base.benchmarks = [...new Set<string>(saved.benchmarks.filter((id: unknown): id is string => typeof id === 'string' && !!id.trim()))];

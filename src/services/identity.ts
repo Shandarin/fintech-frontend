@@ -50,7 +50,7 @@ export async function login(username: string, password: string, signal: AbortSig
 // Only the local gateway can supply its own server credential. Never forward a personal JWT
 // through that proxy, to an external URL, or to the general-purpose API console.
 export async function protectedRequest(path: string, options: RequestInit) {
-  if (!/^\/(?:api\/v1\/(?:market\/realtime|monitoring)\/|graphql$)/.test(path)) throw new Error('服务路径无效');
+  if (!/^\/(?:api\/v1\/(?:market\/realtime|monitoring|screener)\/|graphql$)/.test(path)) throw new Error('服务路径无效');
   const owner = session;
   if (owner && owner.expires <= Date.now()) {
     logout();

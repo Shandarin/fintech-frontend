@@ -1,3 +1,4 @@
+import { ReplayTimeline } from '../features/replay/ReplayTimeline';
 import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
 import { Table } from '../components/ui/table';
@@ -327,7 +328,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
             <option value="">最新交易日</option>{rows.map(row => <option key={row.business_date}>{row.business_date}</option>)}
           </NativeSelect></Field>
         </div>
-        <TimeChart labels={rows.map(row => row.business_date)} series={[{ name: '收盘', values: rows.map(row => Number(row.close)), color: PRIMARY_SERIES_COLOR }]} unit="" height={310}/>
+        <ReplayTimeline rows={rows} observations={featureRows} metric={selectedKey} date={selected.business_date} onPick={setDate}/>
         <div className="replay-state-strip" aria-label="每日市场状态">{rows.map(row => <span key={row.business_date} style={{ background: stateColors[row.state_id % stateColors.length] }} title={`${row.business_date} · ${regimeName(row.state_name)}`}/>)}</div>
         <div className="research-chart-foot"><div className="research-legend">{states.map(([stateId, name]) => <span key={stateId}><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span>)}</div>{session && <a className="text-link" href={evidenceLink(session,"trace",selected.business_date)}>当日溯源</a>}<span>{selected.business_date}</span></div>
       </Card>

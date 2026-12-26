@@ -221,15 +221,6 @@ input[type=file] { max-width: 100%; padding: 18px; border: 1px dashed #cfc6b9; b
 .chart-legend i { width: 7px; height: 7px; border-radius: 50%; }
 .market-state-card { background: #fffcf7; }
 .market-state-card .card-inner > time { font-size: 12px; color: var(--muted); }
-.current-state { margin: 10px 0 24px; font-size: 34px; letter-spacing: -1px; }
-.state-confidence { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
-.state-confidence > span { font-size: 12px; color: var(--muted); }
-.state-confidence strong { margin-left: auto; font-size: 23px; font-variant-numeric: tabular-nums; }
-.state-confidence strong small { margin-left: 3px; font-size: 12px; }
-.probability-track { width: 100%; height: 5px; background: #f1e5d7; border-radius: 5px; overflow: hidden; }
-.probability-track i { display: block; height: 100%; background: var(--brand); }
-.state-timeline { display: flex; gap: 2px; margin: 28px 0 24px; }
-.state-timeline span { flex: 1; height: 26px; border-radius: 2px; }
 .home-news { margin: 8px 0 36px; }
 .home-news-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 30px; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 6px 25px; }
 .news-item { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 21px 23px 21px 0; text-align: left; border-bottom: 1px solid var(--border); }

@@ -2,17 +2,21 @@ import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
 import { RetryNotice, LoadingStatus } from '../components/RequestStatus';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AssetNews } from '../features/documents/Documents';
+import { FinancialReports } from '../features/financials/FinancialReports';
+import type { Filing } from '../features/financials/model';
+import { numberZh, signedPercent } from '../lib/format';
+import { useLatestQuotes } from '../features/market/useLatestQuotes';
+import { AssetNews, type AssetStory } from '../features/documents/Documents';
 import { hasQuoteValue, normaliseQuoteRows } from '../features/market/quotes';
-import { Button, Card, Field, IconButton } from '../components/ui';
+import { Button, Card, Field, IconButton, Tabs } from '../components/ui';
 import { Icon } from '../components/Icon';
-import MarketChart, { type Quote } from '../components/MarketChart';
+import MarketChart, { type Quote, type ChartWindow, type Peer } from '../components/MarketChart';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { useApp } from '../state/AppContext';
-import { visibleAssets, normaliseAssets, type AssetRow, type MarketAsset } from '../features/market/assets';
+import { filingSecurity, visibleAssets, normaliseAssets, type AssetRow, type MarketAsset } from '../features/market/assets';
 
-type Session = { session_id: string; start_date: string; end_date: string; result_count: number; model_id: string };
+type Session = { version?:string; session_id: string; start_date: string; end_date: string; result_count: number; model_id: string };
 type StateRow = { business_date: string; state_name: string; state_id: number };
 
 const assetFromLocation = () => new URLSearchParams(location.hash.split('?')[1] || '').get('asset') || '';
@@ -27,30 +31,20 @@ export default function HistoricalQuotes(): React.ReactElement {
   const [watchedOnly, setWatchedOnly] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
-  const [quoteResult, setQuoteResult] = useState<{ asset: string; rows: Quote[] }>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [session, setSession] = useState('');
-  const [states, setStates] = useState<StateRow[]>([]);
-  const [overlayError, setOverlayError] = useState('');
-  const [overlayReload, setOverlayReload] = useState(0);
+  const [reload,setReload]=useState(0);
+  const [collapsed,setCollapsed]=useState(()=>window.matchMedia?.('(max-width: 800px)').matches ?? false);
+  const [tab,setTab]=useState('price');
+  const windowRef=React.useRef<ChartWindow>({preset:3});
   const assets = useMemo(() => visibleAssets(catalog, app.user), [catalog, app.user]);
   const current = asset ? assets.find(item => item.id === asset) : assets.find(item => item.id === '沪深300') || assets[0];
   const id = current?.id;
-  const metric = current?.metric;
   const groups = Array.from(new Set(assets.map(item => item.group).filter(Boolean)));
   const filtered = assets.filter(item => (!group || item.group === group) &&
-    (!watchedOnly || app.state.watchlist.includes(item.id)) && item.id.toLowerCase().includes(query.trim().toLowerCase()));
-  const rows = quoteResult && quoteResult.asset === id ? quoteResult.rows : [];
-  const last = [...rows].reverse().find(hasValue);
-  const dailyReturn = last?.daily_return;
-  const change = dailyReturn != null && Number.isFinite(dailyReturn) ? dailyReturn * 100 : null;
-  const label = metric === 'yield' ? '债券收益率' : '收盘价';
+    (!watchedOnly || app.state.watchlist.includes(item.id)) && [item.id,item.name,item.code].some(v=>v?.toLowerCase().includes(query.trim().toLowerCase())));
+  const latest=useLatestQuotes(collapsed?[]:filtered);
 
   useEffect(() => {
-    const sync = () => { setAsset(assetFromLocation()); setSession(''); };
+    const sync = () => { setAsset(assetFromLocation()); };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -67,6 +61,106 @@ export default function HistoricalQuotes(): React.ReactElement {
     }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
     return () => controller.abort();
   }, [reload]);
+
+  function selectAsset(next: string) {
+    setAsset(next);
+    if (window.matchMedia?.('(max-width: 800px)').matches) setCollapsed(true);
+    const parameters = new URLSearchParams(location.hash.split('?')[1] || '');
+    parameters.set('tab', 'history');
+    parameters.set('asset', next);
+    history.replaceState(null, '', '#/data?' + parameters);
+  }
+
+  return <>
+    {catalogError && <RetryNotice message={catalogError} onRetry={() => setReload(value => value + 1)}/>}
+    {catalogLoading && !assets.length && <LoadingStatus message="正在加载"/>}
+    {!!assets.length && <div className={'market-layout asset-workspace'+(collapsed?' is-collapsed':'')}>
+      <div className="asset-directory">
+      <Button aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>{collapsed?'展开资产列表':'收起资产列表'}</Button>
+      {!collapsed && <>
+      <aside className="market-asset-panel" aria-label="资产列表">
+        <div className="market-list-switch" role="group" aria-label="资产范围">
+          <button type="button" className={!watchedOnly ? 'selected' : ''} aria-pressed={!watchedOnly} onClick={() => setWatchedOnly(false)}>全部</button>
+          <button type="button" className={watchedOnly ? 'selected' : ''} aria-pressed={watchedOnly} onClick={() => setWatchedOnly(true)}>自选</button>
+        </div>
+        <label className="market-asset-search"><Icon name="search" size={17} /><Input type="search" aria-label="搜索资产" placeholder="搜索资产" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        {groups.length > 1 && <NativeSelect className="market-group-select" aria-label="资产类别" value={group} onChange={event => setGroup(event.target.value)}>
+          <option value="">全部类别</option>{groups.map(name => <option key={name} value={name}>{name}</option>)}
+        </NativeSelect>}
+        <div className="asset-list-labels"><span>资产名称</span><span>最新值</span><span>涨跌幅</span></div>
+        <div className="market-asset-list" onKeyDown={e=>{
+          if(e.key!=='ArrowDown' && e.key!=='ArrowUp')return;
+          const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+          const next=buttons[buttons.indexOf(e.target as HTMLButtonElement)+(e.key==='ArrowDown'?1:-1)];
+          e.preventDefault();next?.focus();next?.click();
+        }}>
+          {Array.from(new Set(filtered.map(item => item.group))).map(name => <section key={name}>
+            {!group && name && <h2 className="market-asset-group">{name}</h2>}
+            {filtered.filter(item => item.group === name).map(item => {
+              const quote=latest.data?.quotes.get(item.id);
+              const pct=quote?.daily_return;
+              return <button type="button" key={item.id} className={`market-asset-item ${id === item.id ? 'selected' : ''}`} aria-current={id === item.id ? 'true' : undefined} onClick={() => selectAsset(item.id)}>
+              <span>{item.name || item.id}</span>
+              <span>{quote && hasValue(quote)?numberZh(quote.value!,4)+(item.metric==='yield'?'%':''):'—'}</span>
+              <span className={pct==null?'':pct>0?'positive':pct<0?'negative':''}>{pct==null?'—':signedPercent(pct)}</span>
+            </button>})}
+          </section>)}
+        </div>
+      </aside>
+      {!!latest.data?.failures.length && <RetryNotice message="部分报价读取失败" onRetry={latest.retry}/>}
+      </>}
+      </div>
+      {current ? <AssetDetail key={current.id} current={current} assets={assets} tab={tab} setTab={setTab} windowRef={windowRef}/> : <p>当前资产不在可用目录中，请重新选择。</p>}
+    </div>}
+  </>;
+}
+
+function AssetDetail({current,assets,windowRef,tab,setTab}:{
+  current:MarketAsset; assets:MarketAsset[]; windowRef:React.MutableRefObject<ChartWindow>;
+  tab:string; setTab:(value:string)=>void;
+}) {
+  const app=useApp();
+  const {id,metric}=current;
+  const security=filingSecurity(current);
+  const [stories,setStories]=useState<AssetStory[]>();
+  const [filings,setFilings]=useState<Filing[]>([]);
+  const [compare,setCompare]=useState(false);
+  const [ids,setIds]=useState<string[]>([]);
+  const [peers,setPeers]=useState<Peer[]>([]);
+  const [peerLoading,setPeerLoading]=useState(false);
+  const [peerError,setPeerError]=useState('');
+  const [peerRetry,setPeerRetry]=useState(0);
+  const events=useMemo(()=>[
+    ...(stories ?? []).flatMap(s=>s.date_known && s.business_date?[{date:s.business_date,title:s.title || '相关资讯',kind:'讯'}]:[]),
+    ...filings.map(f=>({date:f.filing_date,title:f.title,kind:'报'}))
+  ],[stories,filings]);
+  useEffect(()=>{
+    const ctl=new AbortController();
+    setPeers([]);setPeerError('');setPeerLoading(ids.length>0);
+    Promise.all(ids.map(async name=>{
+      const data=await pages<Quote>('market-api/v1/market/daily-return',ctl.signal,{asset_id:name,dataset:'main',metric:'close'});
+      return {name,rows:normaliseQuoteRows(data)};
+    })).then(result=>{
+      if(!ctl.signal.aborted)setPeers(result.filter(p=>p.rows.some(hasValue)));
+    }).catch(()=>{if(!ctl.signal.aborted)setPeerError('对比行情加载失败');})
+      .finally(()=>{if(!ctl.signal.aborted)setPeerLoading(false);});
+    return ()=>ctl.abort();
+  },[ids,peerRetry]);
+  const [quoteResult, setQuoteResult] = useState<{ asset: string; rows: Quote[] }>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [session, setSession] = useState('');
+  const [stateDetails,setStateDetails]=useState(false);
+  const [states, setStates] = useState<StateRow[]>([]);
+  const [overlayError, setOverlayError] = useState('');
+  const [overlayReload, setOverlayReload] = useState(0);
+  const rows = quoteResult && quoteResult.asset === id ? quoteResult.rows : [];
+  const last = [...rows].reverse().find(hasValue);
+  const dailyReturn = last?.daily_return;
+  const change = dailyReturn != null && Number.isFinite(dailyReturn) ? dailyReturn * 100 : null;
+  const label = metric === 'yield' ? '债券收益率' : '收盘价';
 
   useEffect(() => {
     if (!id || !metric) { setLoading(false); setError(''); setQuoteResult(undefined); return; }
@@ -86,11 +180,11 @@ export default function HistoricalQuotes(): React.ReactElement {
     setSessions([]);
     setStates([]);
     setOverlayError('');
-    if (id !== '沪深300') return;
+
     const controller = new AbortController();
     Promise.all([
       pages<Session>('api/v1/stream/sessions', controller.signal),
-      pages<{ model_id: string; asset_id: string }>('api/v1/models', controller.signal),
+      pages<{ model_id: string; asset_id: string; model_version?: string }>('api/v1/models', controller.signal),
     ]).then(([available, models]) => {
       if (controller.signal.aborted) return;
       if (models.some(model => !model || typeof model.model_id !== 'string' || typeof model.asset_id !== 'string')) throw new Error('Invalid model metadata');
@@ -99,81 +193,92 @@ export default function HistoricalQuotes(): React.ReactElement {
         return item.result_count > 0 && models.some(model => model.asset_id === id && model.model_id === item.model_id);
       });
       if (eligible.some(item => typeof item.session_id !== 'string' || typeof item.start_date !== 'string' || typeof item.end_date !== 'string')) throw new Error('Invalid replay metadata');
-      setSessions(eligible.sort((a, b) => b.end_date.localeCompare(a.end_date)));
+      const ordered=eligible.sort((a,b)=>b.end_date.localeCompare(a.end_date)).map(s=>({...s,version:models.find(m=>m.model_id===s.model_id)?.model_version}));
+      setSessions(ordered);
+      setSession(ordered[0]?.session_id || '');
     }).catch(() => { if (!controller.signal.aborted) setOverlayError('回放状态暂时无法加载'); });
     return () => controller.abort();
   }, [id, overlayReload]);
 
   useEffect(() => {
     setStates([]);
-    if (!session || id !== '沪深300') return;
+    if (!session) return;
     const controller = new AbortController();
     setOverlayError('');
     pages<StateRow>('api/v1/regimes', controller.signal, { session_id: session }).then(data => {
       if (data.some(row => !row || typeof row.business_date !== 'string' || typeof row.state_name !== 'string' ||
         !Number.isInteger(row.state_id) || row.state_id < 0)) throw new Error('Invalid replay state');
-      if (!controller.signal.aborted) setStates(data);
+      if (!controller.signal.aborted) setStates(data.sort((a,b)=>a.business_date.localeCompare(b.business_date)));
     }).catch(() => { if (!controller.signal.aborted) setOverlayError('回放状态暂时无法加载'); });
     return () => controller.abort();
   }, [session, id, overlayReload]);
-
-  function selectAsset(next: string) {
-    setAsset(next);
-    setSession('');
-    const parameters = new URLSearchParams(location.hash.split('?')[1] || '');
-    parameters.set('tab', 'history');
-    parameters.set('asset', next);
-    history.replaceState(null, '', '#/data?' + parameters);
-  }
 
   function toggleWatch() {
     if (!id) return;
     app.update(state => ({ ...state, watchlist: state.watchlist.includes(id) ? state.watchlist.filter(value => value !== id) : [...state.watchlist, id] }), undefined, 'self');
   }
 
-  return <>
-    {catalogError && <RetryNotice message={catalogError} onRetry={() => setReload(value => value + 1)}/>}
-    {catalogLoading && !assets.length && <LoadingStatus message="正在加载"/>}
-    {!!assets.length && <div className="market-layout">
-      <aside className="market-asset-panel" aria-label="资产列表">
-        <div className="market-list-switch" role="group" aria-label="资产范围">
-          <button type="button" className={!watchedOnly ? 'selected' : ''} aria-pressed={!watchedOnly} onClick={() => setWatchedOnly(false)}>全部</button>
-          <button type="button" className={watchedOnly ? 'selected' : ''} aria-pressed={watchedOnly} onClick={() => setWatchedOnly(true)}>自选</button>
-        </div>
-        <label className="market-asset-search"><Icon name="search" size={17} /><Input type="search" aria-label="搜索资产" placeholder="搜索资产" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        {groups.length > 1 && <NativeSelect className="market-group-select" aria-label="资产类别" value={group} onChange={event => setGroup(event.target.value)}>
-          <option value="">全部类别</option>{groups.map(name => <option key={name} value={name}>{name}</option>)}
-        </NativeSelect>}
-        <div className="market-asset-list">
-          {Array.from(new Set(filtered.map(item => item.group))).map(name => <section key={name}>
-            {!group && name && <h2 className="market-asset-group">{name}</h2>}
-            {filtered.filter(item => item.group === name).map(item => <button type="button" key={item.id} className={`market-asset-item ${id === item.id ? 'selected' : ''}`} aria-current={id === item.id ? 'true' : undefined} onClick={() => selectAsset(item.id)}>
-              <span>{item.id}</span>{id === item.id && <Icon name="chevron" size={15} />}
-            </button>)}
-          </section>)}
-        </div>
-      </aside>
-      <div className="market-detail">
-        {error && <RetryNotice message={error} onRetry={() => setReload(value => value + 1)}/>}
-        {loading && <LoadingStatus message="正在加载行情"/>}
-        {last && id && <Card className="market-quote-card">
-          <div className="quote-heading">
-            <div>
-              <div className="quote-title-row"><h2>{id}</h2><IconButton icon="star" label={app.state.watchlist.includes(id) ? '移出自选' : '加入自选'} className={app.state.watchlist.includes(id) ? 'market-star-selected' : ''} aria-pressed={app.state.watchlist.includes(id)} onClick={toggleWatch} /></div>
-              <div className="quote-latest"><strong>{Number(last.value).toLocaleString('zh-CN', { maximumFractionDigits: metric === 'yield' || current?.group === '外汇' ? 4 : 2 })}{metric === 'yield' && <small>%</small>}</strong>
-                {change !== null && <span className={`quote-change ${change > 0 ? 'positive' : change < 0 ? 'negative' : ''}`}>{change > 0 ? '+' : ''}{change.toFixed(2)}%</span>}
-              </div>
-              <div className="quote-asof">{label} · <time dateTime={last.business_date}>{last.business_date}</time></div>
-            </div>
-            <div className="quote-tools"><div className="quote-actions"><Button icon="download" onClick={() => downloadCsv(`${id}-历史行情.csv`, ['日期', label, '日收益率'], rows.map(row => [row.business_date, row.value, row.daily_return]))}>导出全部</Button><Button icon="refresh" busy={catalogLoading || loading} onClick={() => setReload(value => value + 1)}>刷新</Button></div>
-          {sessions.length > 0 && <div className="quote-overlay-control"><Field label="状态叠加"><NativeSelect value={session} onChange={event => setSession(event.target.value)}><option value="">不叠加</option>{sessions.map((item, index) => <option key={item.session_id} value={item.session_id}>{item.start_date} 至 {item.end_date}{sessions.some((other, otherIndex) => otherIndex !== index && other.start_date === item.start_date && other.end_date === item.end_date) ? ` · ${index + 1}` : ''}</option>)}</NativeSelect></Field></div>}
-            </div>
+  const previous = last && rows[rows.indexOf(last)-1];
+  const delta = previous && hasValue(previous) && previous.business_date!==last.business_date ? Number(last.value)-Number(previous.value) : null;
+  const activeSession = sessions.find(s=>s.session_id===session);
+  const chartTab=tab==='price'||tab==='state';
+  const tabs=[{id:'price',label:'行情走势'},{id:'finance',label:'财务分析'},{id:'state',label:'市场状态'},{id:'news',label:'资讯'},{id:'data',label:'数据'}];
+  return <div className="market-detail">
+    <Card className="market-quote-card">
+      <div className="quote-heading">
+        <div>
+          <div className="quote-title-row"><h2>{current.name || id}</h2>
+            <small>{current.code || (current.name!==id && current.name ? id : current.group)}</small>
+            <IconButton icon="star" label={app.state.watchlist.includes(id)?'移出自选':'加入自选'} className={app.state.watchlist.includes(id)?'market-star-selected':''} aria-pressed={app.state.watchlist.includes(id)} onClick={toggleWatch}/>
           </div>
-          {overlayError && <div className="quote-overlay-feedback"><RetryNotice message={overlayError} onRetry={() => setOverlayReload(value => value + 1)}/></div>}
-          <div className="market-chart-wrap"><MarketChart key={id} asset={id} rows={rows} states={states} label={label} /></div>
-        </Card>}
-        {id && <AssetNews key={id} asset={id} />}
+          {last && <><div className="quote-latest"><strong>{numberZh(last.value!,6)}{metric==='yield'?'%':''}</strong>
+            {delta!==null && <span className={delta>0?'positive':delta<0?'negative':''}>{delta>0?'+':''}{numberZh(delta,6)}{metric==='yield'?' 个百分点':''}</span>}
+            {change!==null && <span className={change>0?'positive':change<0?'negative':''}>{signedPercent(change/100)}</span>}
+          </div><div className="quote-asof">{label} · {last.business_date}</div></>}
+        </div>
+        <div className="quote-actions">
+          {metric==='close' && assets.some(a=>a.id!==id && a.metric==='close') && <Button aria-expanded={compare} onClick={()=>{setCompare(!compare);setTab('price');}}>对比{ids.length?' ('+ids.length+')':''}</Button>}
+          {last && <Button icon="download" onClick={()=>downloadCsv(id+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,id,row.record_id??'']))}>导出全部</Button>}
+          <Button icon="refresh" busy={loading} onClick={()=>setReload(n=>n+1)}>刷新</Button>
+        </div>
       </div>
-    </div>}
-  </>;
+      <Tabs items={tabs} value={tab} onChange={setTab}/>
+      <div role="tabpanel" aria-label={tabs.find(t=>t.id===tab)?.label} className="asset-content">
+        {loading && <LoadingStatus message="正在加载行情"/>}
+        <RetryNotice message={error} onRetry={()=>setReload(n=>n+1)}/>
+        {chartTab && <>
+          {compare && <div className="asset-controls">
+            <NativeSelect aria-label="添加对比标的" value="" disabled={ids.length>=3} onChange={e=>setIds([...ids,e.target.value])}>
+              <option value="" disabled>添加对比标的（最多 3 个）</option>
+              {assets.filter(a=>a.metric==='close' && a.id!==id && !ids.includes(a.id)).map(a=><option key={a.id} value={a.id}>{a.name || a.id}</option>)}
+            </NativeSelect>
+            {ids.map(name=><Button key={name} aria-label={'移除对比 '+name} onClick={()=>setIds(ids.filter(n=>n!==name))}>{name} ×</Button>)}
+          </div>}
+          {peerLoading && <LoadingStatus message="正在读取对比行情"/>}
+          {!peerLoading && !peerError && ids.length>peers.length && <p role="status">缺少可用报价：{ids.filter(name=>!peers.some(p=>p.name===name)).join('、')}</p>}
+          <RetryNotice message={peerError} onRetry={()=>setPeerRetry(n=>n+1)}/>
+          <RetryNotice message={overlayError} onRetry={()=>setOverlayReload(n=>n+1)}/>
+          {sessions.length>0 && <div className="asset-controls">
+            <Field label="市场状态"><NativeSelect value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>
+              <option value="">不叠加</option>
+              {sessions.map(s=><option key={s.session_id} value={s.session_id}>{s.start_date} 至 {s.end_date} · {s.model_id}</option>)}
+            </NativeSelect></Field>
+            {!!states.length && <strong>{states.at(-1)?.business_date} · {states.at(-1)?.state_name}</strong>}
+          </div>}
+          {tab==='state' && !sessions.length && !overlayError && <a className="text-link" href="#/regimes">查看市场回放</a>}
+        </>}
+        {last && (chartTab || tab==='data') && <MarketChart asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}
+        {activeSession && (chartTab || tab==='data') && <details className="chart-data-details" open={tab==='state' || stateDetails} onToggle={e=>setStateDetails(e.currentTarget.open)}>
+          <summary>市场状态与模型详情</summary>
+          <p>模型 ID {activeSession.model_id} · 回放 ID {session} {activeSession.version && ' · 模型版本 '+activeSession.version}</p>
+          {(tab==='state'||stateDetails) && <div><table className="data-table"><thead><tr><th>交易日</th><th>市场状态</th><th>状态 ID</th></tr></thead>
+          <tbody>{states.slice().reverse().map(s=><tr key={s.business_date}><td>{s.business_date}</td><td>{s.state_name}</td><td>{s.state_id}</td></tr>)}</tbody></table></div>}
+        </details>}
+        {tab==='news' && stories?.length===0 && <a className="text-link" href="#/data?tab=news">浏览全部资讯研报</a>}
+        {tab==='finance' && (security ? <FinancialReports security={security} onFilings={setFilings}/> :
+          <p>缺少可确认的上市公司证券代码。<a className="text-link" href="#/data?tab=financials">手动查询财报</a></p>)}
+      </div>
+    </Card>
+    <div hidden={tab!=='news' && tab!=='price'}><AssetNews asset={id} onStories={setStories}/></div>
+  </div>;
 }

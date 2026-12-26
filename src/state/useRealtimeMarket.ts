@@ -8,7 +8,7 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean) {
   const retry=()=>setRevision(value=>value+1);
   const {state,update,user}=useApp();
   const watch=useMemo(()=>validWatch(state.watchlist),[state.watchlist]);
-  const setWatch=(ids:string[])=>update(s=>({...s,watchlist:validWatch(ids)}));
+  const setWatch=(ids:string[])=>update(s=>({...s,watchlist:[...s.watchlist.filter(id=>!watch.includes(id)),...validWatch(ids)]}));
   const [selected,setSelected]=useState(watch[0]||'');
   const [catalog,setCatalog]=useState<Instrument[]>([]),[quotes,setQuotes]=useState<Record<string,QuoteView>>({});
   const [errors,setErrors]=useState<Record<string,string>>({}),[status,setStatus]=useState('未连接'),[failure,setFailure]=useState('');

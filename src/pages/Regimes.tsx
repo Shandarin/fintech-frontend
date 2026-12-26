@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { PageHead, Tabs } from '../components/ui';
-import Evidence from '../features/replay/Evidence';
+import Evidence from '../features/replay/EvidencePanel';
 import LiveReplay from './LiveReplay';
 import RegimeHeatmap from '../features/replay/RegimeHeatmap';
 

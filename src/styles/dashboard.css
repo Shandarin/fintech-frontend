@@ -85,15 +85,8 @@
 .dashboard-news-meta { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; font-size: 11px; color: #667788; }
 .dashboard-news-meta time { font-variant-numeric: tabular-nums; }
 .dashboard-quick-links { display: grid; grid-template-columns: 1fr 1fr; padding: 7px 10px 9px; gap: 4px; }
-.dashboard-quick-links a { display: flex; align-items: center; min-width: 0; padding: 7px 6px; gap: 7px; color: #354557; font-size: 12px; border-radius: 3px; }
+.dashboard-quick-links a { display: flex; align-items: center; min-width: 0; padding: 4px 6px; color: var(--ink-soft); font-size: 12px; border-radius: 3px; }
 .dashboard-quick-links a:hover { color: var(--accent); background: #f2f4f7; }
-.dashboard-quick-links a > span:nth-child(2) { flex: 1; white-space: nowrap; }
-.dashboard-quick-links a > svg { color: #8c99a5; width: 12px; }
-.dashboard-quick-links .shortcut-icon { width: 25px; height: 25px; display: grid; place-items: center; background: #f0f2f5; color: #44576d; border-radius: 4px; }
-.dashboard-quick-links .shortcut-icon svg { width: 16px; height: 16px; }
-.dashboard-quick-links .shortcut-olive { background: #edf4ed; color: #357449; }
-.dashboard-quick-links .shortcut-gold { background: #faf1df; color: #956719; }
-.dashboard-quick-links .shortcut-plum { background: #f2eef6; color: #755a91; }
 .dashboard-tools { display: flex; flex-wrap: wrap; gap: 0; padding: 2px 9px; }
 .dashboard-tools a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 8px 14px; color: #425568; font-size: 12px; border-right: 1px solid var(--hairline); }
 .dashboard-tools a:last-child { border-right: 0; }
@@ -164,3 +157,17 @@
   .dashboard-column-group:has(.dashboard-primary:empty) .dashboard-secondary {grid-column:1;}
 }
 @media(max-width:640px) {.dashboard-column-group,.dashboard-column {gap:8px;}}
+
+.dashboard-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+}
+.dashboard-presets a {
+  padding: 6px 8px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.dashboard-presets a:hover { color: var(--accent-dark); }

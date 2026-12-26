@@ -6,8 +6,8 @@ import { requestJson } from '../services/httpClient';
 
 type Origin = { source_locator?: unknown; batch_id?: unknown; object_key?: unknown };
 const textValue = (value:unknown) => typeof value === 'string' ? value : '';
-export default function RecordSource({ domain, recordId, asset, day, initialOpen = false }: {
-  domain:'market'|'indicator'|'document'|'social'; recordId?:string; asset?:string; day?:string; initialOpen?:boolean;
+export default function RecordSource({ domain, recordId, asset, day, metric = 'close', initialOpen = false }: {
+  domain:'market'|'indicator'|'document'|'social'; recordId?:string; asset?:string; day?:string; metric?:string; initialOpen?:boolean;
 }): React.ReactElement {
   const [open, setOpen] = useState(initialOpen);
   const [source, setSource] = useState<{file:string; location:string; batch:string}>();
@@ -28,11 +28,11 @@ export default function RecordSource({ domain, recordId, asset, day, initialOpen
     async function load() {
       let id = recordId;
       if (!id && domain === 'market' && asset && day) {
-        const query = new URLSearchParams({dataset:'main',asset_id:asset,metric:'close',from:day,to:day,limit:'2'});
+        const query = new URLSearchParams({dataset:'main',asset_id:asset,metric,from:day,to:day,limit:'2'});
         const page = await read('market?' + query) as {items?:unknown} | null;
         const items = Array.isArray(page?.items) ? page.items.filter((row:unknown):row is {record_id:string} => isRecord(row) && textValue(row.record_id).trim() !== '') : [];
         if (!items.length) return;
-        if (items.length !== 1) throw new Error('当天存在多条收盘记录，无法确定来源');
+        if (items.length !== 1) throw new Error('当天存在多条行情记录，无法确定来源');
         id = items[0].record_id;
       }
       if (!id) return;
@@ -66,7 +66,7 @@ export default function RecordSource({ domain, recordId, asset, day, initialOpen
     load().catch(e => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : '来源读取失败'); })
       .finally(() => { if (!c.signal.aborted) setBusy(false); });
     return () => c.abort();
-  }, [open, domain, recordId, asset, day, retry]);
+  }, [open, domain, recordId, asset, day, metric, retry]);
   return <div className="record-source">
     {!initialOpen && <Button icon="branch" variant="ghost" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)}>{open ? '收起来源' : '查看来源'}</Button>}
     {open && <div id={contentId} className="record-source-details">

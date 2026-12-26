@@ -39,7 +39,14 @@ export function AddWatchlist({market}:{market:RealtimeMarket}) {
     }catch(e){setError(e instanceof Error?e.message:'报价验证失败');}finally{setAdding(false);}
   };
   const submit=()=>{if(matches.length===1)void add(matches[0].instrument_id);else setError(matches.length?'请选择具体市场的资产':loading?'正在搜索，请稍候':'没有找到支持的证券');};
-  return <><IconButton icon="plus" label="添加自选" onClick={()=>{setOpen(true);setError('');}}/>
+  const presets = market.watch.length ? [] : market.catalog.filter(item => item.capabilities?.some(source => source.available)).slice(0, 4);
+  return <>{!market.watch.length ? <div className="dashboard-presets">
+    <Button icon="plus" disabled={adding} onClick={()=>{setOpen(true);setError('');}}>搜索添加自选</Button>
+    {presets.map(item => <Button key={item.instrument_id} disabled={adding} onClick={()=>void add(item.instrument_id)}>
+      ＋ {instrumentName(item.instrument_id)} · {item.venue}
+    </Button>)}
+    {!open && error && <span role="alert">{error}</span>}
+  </div> : <IconButton icon="plus" label="添加自选" onClick={()=>{setOpen(true);setError('');}}/>}
     {open && <Modal title="添加自选" onClose={()=>{if(!adding){setOpen(false);setCode('');}}} footer={<Button variant="primary" disabled={!code.trim() || adding} busy={adding} onClick={submit}>添加</Button>}>
       <form onSubmit={e=>{e.preventDefault();if(!adding)submit();}}><Field label="代码或名称" error={error}><Input value={code} disabled={adding} onChange={e=>setCode(e.target.value)} placeholder="例如 600036、招商银行、00700" autoComplete="off"/></Field></form>
       {loading && <p role="status">{found?.status==='PENDING'?'等待来源请求预算…':'正在搜索证券…'}</p>}
@@ -81,6 +88,7 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
     return (Number(ap)-Number(bp))*(sort==='ASC'?1:-1);
   });
   const venueName=(v:string)=>({XSHG:'沪市',XSHE:'深市',XHKG:'港股',US:'美股',OTC:'外汇',SPOT:'外汇'} as Record<string,string>)[v]||v;
+  if (!market.watch.length) return <><AddWatchlist market={market}/><Status market={market}/></>;
   return <div className="realtime-table-panel">
     <Status market={market}/>
     <div className="realtime-table-scroll"><Table className="realtime-table">
@@ -102,7 +110,6 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
         </tr>;
       })}</tbody>
     </Table></div>
-    {!market.watch.length && <p className="realtime-empty">点击右上角 ＋ 添加自选。</p>}
   </div>;
 }
 const MinuteChart = React.lazy(() => import('./MinuteChart'));

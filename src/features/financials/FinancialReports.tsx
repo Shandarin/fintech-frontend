@@ -33,12 +33,13 @@ function messageFrom(error: unknown, fallback: string) {
   return error instanceof Error && error.message && error.message !== 'Failed to fetch' ? error.message : fallback;
 }
 
-export function FinancialReports() {
-  const [market, setMarket] = useState<Market>('CN');
-  const [symbol, setSymbol] = useState('');
+type LinkedReports = {security?: Pick<Query,'market'|'symbol'>; onFilings?: (items: Filing[]) => void};
+export function FinancialReports({security, onFilings}: LinkedReports) {
+  const [market, setMarket] = useState<Market>(security?.market ?? 'CN');
+  const [symbol, setSymbol] = useState(security?.symbol ?? '');
   const yearNow = new Date().getFullYear();
   const [year, setYear] = useState(String(yearNow));
-  const [query, setQuery] = useState<Query>();
+  const [query, setQuery] = useState<Query|undefined>(security ? {...security,year} : undefined);
   const [view, setView] = useState<View>('archive');
   return <div className="financials">
     <Card className="filings-query-card" title="财报原件检索" action={
@@ -54,10 +55,10 @@ export function FinancialReports() {
         setQuery({ market, symbol: market === 'HK' ? code.padStart(5, '0') : code, year });
       }
     }}>
-      <Field label="证券市场"><NativeSelect value={market} onChange={e => {
+      <Field label="证券市场"><NativeSelect disabled={!!security} value={market} onChange={e => {
         setMarket(e.target.value as Market); setSymbol('');
       }}>{Object.entries(marketNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</NativeSelect></Field>
-      <Field label="证券代码"><Input type="text" value={symbol} autoComplete="off" spellCheck={false}
+      <Field label="证券代码"><Input type="text" readOnly={!!security} value={symbol} autoComplete="off" spellCheck={false}
         inputMode={market === 'US' ? 'text' : 'numeric'} onChange={e => setSymbol(e.target.value.trim())}
         required maxLength={12} pattern={markets[market].pattern} placeholder={'例如 ' + markets[market].example}/></Field>
       <Field label="披露年份" hint="按原件发布年份查询，例如上年度的完整年报通常于次年披露。">
@@ -65,11 +66,11 @@ export function FinancialReports() {
       </Field>
       <Button type="submit" icon="search" variant="primary">查询财报</Button>
     </form></Card>
-    {query && <FilingWorkspace key={query.market + query.symbol} query={query} view={view} setView={setView}/>}
+    {query && <FilingWorkspace onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/>}
   </div>;
 }
 
-function FilingWorkspace({ query, view, setView }: { query: Query; view: View; setView: (next: View) => void }) {
+function FilingWorkspace({ query, view, setView, onFilings }: LinkedReports & { query: Query; view: View; setView: (next: View) => void }) {
   const [selected, setSelected] = useState<Filing[]>([]);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
   const viewTabs = React.useRef<HTMLDivElement>(null);
@@ -97,7 +98,7 @@ function FilingWorkspace({ query, view, setView }: { query: Query; view: View; s
     {selected.length > 0 && <div ref={viewTabs} className="filings-view-tabs"><Tabs value={view} onChange={next => setView(next as View)}
       items={[{ id: 'archive', label: '披露原件' }, { id: 'analysis', label: '财务分析', count: selected.length }]}/></div>}
     <div hidden={view !== 'archive'}>
-      <FilingList key={query.year} query={query} selected={selected} toggle={toggle}/>
+      <FilingList onFilings={onFilings} key={query.year} query={query} selected={selected} toggle={toggle}/>
     </div>
     {selected.length > 0 && <div hidden={view !== 'analysis'} className="filings-results">
       <Card title="所选财报" className="filings-selected" subtitle="可以跨披露年份选择同一公司的原件。重复期间采用所选文件中披露日期较晚的版本。">
@@ -109,7 +110,7 @@ function FilingWorkspace({ query, view, setView }: { query: Query; view: View; s
   </>;
 }
 
-function FilingList({ query, selected, toggle }: { query: Query; selected: Filing[]; toggle: (f: Filing) => void }) {
+function FilingList({ query, selected, toggle, onFilings }: LinkedReports & { query: Query; selected: Filing[]; toggle: (f: Filing) => void }) {
   const [items, setItems] = useState<Filing[]>();
   const [cacheNotice, setCacheNotice] = useState('');
   const [error, setError] = useState('');
@@ -126,7 +127,9 @@ function FilingList({ query, selected, toggle }: { query: Query; selected: Filin
           const asOf = Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString('zh-CN') : '';
           setCacheNotice('披露来源暂时不可用，当前显示缓存目录' + (asOf ? '（' + asOf + '）' : ''));
         }
+        if (onFilings && result.some(item=>item.market!==query.market || item.symbol!==query.symbol)) throw Error('披露证券不匹配');
         setItems(result);
+        onFilings?.(result);
       })
       .catch(error => { if (!controller.signal.aborted) setError(messageFrom(error, '披露原件暂时无法加载')); });
     return () => controller.abort();

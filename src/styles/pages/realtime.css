@@ -4,10 +4,10 @@
 .realtime-table-scroll {overflow-x:auto}
 .realtime-table {width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
 .realtime-table th,.realtime-table td {padding:5px 8px;text-align:right;border-bottom:1px solid var(--hairline);vertical-align:middle}
-.realtime-table thead th {background:var(--table-head,#eef1f5);color:#465465;font-size:11px;font-weight:650;white-space:nowrap;border-bottom:1px solid #d5dce4;padding-top:5px;padding-bottom:5px}
+.realtime-table thead th {background:var(--table-head,#eef1f5);color:var(--ink-soft);font-size:12px;font-weight:650;white-space:nowrap;border-bottom:1px solid var(--border);padding-top:5px;padding-bottom:5px}
 .realtime-table thead th:first-child {width:25%;text-align:left}
 .realtime-table thead th:last-child {width:58px}
-.realtime-table thead select {border:0;background:transparent;padding:0;min-height:20px;height:20px;width:auto;font-size:11px;color:inherit}
+.realtime-table thead select {border:0;background:transparent;padding:0;min-height:20px;height:20px;width:auto;font-size:12px;color:inherit}
 .realtime-table thead button {font:inherit;color:inherit;display:inline-flex;align-items:center;justify-content:flex-end;gap:3px}
 .realtime-table tbody tr:last-child > * {border-bottom:0}
 .realtime-table tbody tr:hover {background:#f4f6f9}
@@ -16,12 +16,12 @@
 .realtime-table td,.realtime-table tbody th {height:36px}
 .realtime-asset {display:flex;flex-direction:column;gap:1px;width:100%;min-width:0;text-align:left}
 .realtime-asset > strong {font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.realtime-asset > span {font-size:10.5px;color:var(--muted)}
-.realtime-market-tag {display:inline-block;background:#e9eef5;color:#475a70;border-radius:2px;padding:0 3px;font-size:9.5px;font-weight:600;line-height:14px}
+.realtime-asset > span {font-size:12px;color:var(--muted)}
+.realtime-market-tag {display:inline-block;background:var(--surface-soft);color:var(--ink-soft);border-radius:2px;padding:0 3px;font-size:11px;font-weight:600;line-height:14px}
 .realtime-market-tag.tag-HK {background:#f2eaf8;color:#8949a6}
 .realtime-market-tag.tag-US {background:#e8eeff;color:#445fc4}
-.realtime-current strong {font-size:12.5px;font-weight:650}
-.realtime-current small {display:block;margin-top:1px;color:var(--muted);font-size:10px;font-weight:400}
+.realtime-current strong {font-size:var(--body-size);font-weight:650}
+.realtime-current small {display:block;margin-top:1px;color:var(--muted);font-size:12px;font-weight:400}
 .realtime-row-actions {display:flex;align-items:center;justify-content:flex-end;gap:5px}
 .realtime-row-actions .icon-btn {width:20px;height:20px;color:var(--muted)}
 .realtime-table .realtime-row-error {max-width:160px;margin-left:auto}

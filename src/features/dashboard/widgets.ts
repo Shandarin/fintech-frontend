@@ -15,7 +15,7 @@ export const DASHBOARD_WIDGETS = [
 ] as const;
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'performance', 'regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global', 'documents', 'shortcuts'];
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'realtime-watchlist', 'monitoring', 'performance', 'regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global', 'documents', 'shortcuts'];
 const known = new Set<string>(DASHBOARD_WIDGETS.map(widget => widget.id));
 const REGIME_EXPAND = ['regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global'] as const;
 

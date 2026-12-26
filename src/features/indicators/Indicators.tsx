@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NativeSelect } from '../../components/ui/native-select';
 import { Input } from '../../components/ui/input';
-import { Button, Card, Field, Tabs } from '../../components/ui';
+import { Button, Card, Field } from '../../components/ui';
 import { LoadingStatus, RetryNotice } from '../../components/RequestStatus';
 import MarketChart from '../../components/MarketChart';
 import { hasQuoteValue, normaliseQuoteRows, type Quote } from '../market/quotes';
@@ -81,8 +81,7 @@ function SeriesChart({ series }: { series: Series }) {
   </>;
 }
 
-export function Indicators() {
-  const [view,setView]=useState('series');
+export function Indicators({ view }: { view: 'series' | 'sources' }) {
   const [filters,setFilters]=useState({q:'',region:'',topic:'',provider:'',access:''});
   const [page,setPage]=useState<string[]>(['']);
   const [next,setNext]=useState('');
@@ -92,6 +91,7 @@ export function Indicators() {
   const [busy,setBusy]=useState(true);
   const [error,setError]=useState('');
   const [reload,setReload]=useState(0);
+  useEffect(() => { setPage(['']); }, [view]);
   function filter(key:keyof typeof filters,value:string){setPage(['']);setFilters(f=>({...f,[key]:value}));}
   useEffect(()=>{
     const ctl=new AbortController();
@@ -114,8 +114,6 @@ export function Indicators() {
   },[filters,page,view,reload]);
   const selected=series.find(s=>s.id===chosen) || series[0];
   return <>
-    <Tabs value={view} items={[{id:'series',label:'指标浏览'},{id:'sources',label:'数据来源'}]}
-      onChange={v=>{setView(v);setPage(['']);}}/>
     <div className="market-controls"><div className="market-control-fields">
       <Field label="搜索"><Input value={filters.q} placeholder="名称、机构或指标代码" onChange={e=>filter('q',e.target.value)}/></Field>
       <Field label="地区"><NativeSelect value={filters.region} onChange={e=>filter('region',e.target.value)}><option value="">全部地区</option>{regions.map(r=><option key={r}>{r}</option>)}</NativeSelect></Field>

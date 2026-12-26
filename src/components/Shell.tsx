@@ -1,3 +1,4 @@
+import { Assistant } from './Assistant';
 import React, { useEffect, useRef, useState } from 'react';
 import AccountPanel from './AccountPanel';
 import { Menu } from '@base-ui/react/menu';
@@ -6,19 +7,18 @@ import { useApp } from '../state/AppContext';
 import { Brand, Icon } from './Icon';
 import { IconButton, Modal, SearchBox } from './ui';
 import { pages } from '../services/pagedApi';
-import { MARKET_SHORTCUTS, NAV, SEARCH_DESTINATIONS } from '../config/navigation';
+import { DATA_PAGES, NAV, SEARCH_DESTINATIONS } from '../config/navigation';
 import { assetFromApi, type AssetRow } from '../features/market/assets';
 
-const reportHref = '#/data?tab=financials';
 const navLinks = NAV.map(n => ({ ...n, href: `#/${n.route}` }));
-const report = MARKET_SHORTCUTS.find(item => item.href === reportHref);
 const primaryLinks = navLinks.filter(n => n.group === 'market').flatMap(n =>
-  n.route === 'data' && report ? [n, { ...n, href: report.href, name: report.title, icon: 'financials' }] : [n]
+  n.route === 'data' ? [n, ...DATA_PAGES.map(page => ({ ...n, href: page.href, name: page.title, icon: page.icon }))] : [n]
 );
 const tools = navLinks.filter(n => n.group === 'tools');
 
-function showingFinancials() {
-  return new URLSearchParams(window.location.hash.split('?')[1]).get('tab') === 'financials';
+function currentDataLink() {
+  const tab = new URLSearchParams(window.location.hash.split('?')[1]).get('tab');
+  return DATA_PAGES.find(page => page.tab === tab)?.href ?? '#/data';
 }
 
 function CommandSearch({ onClose }: { onClose: () => void }) {
@@ -78,7 +78,7 @@ function CommandSearch({ onClose }: { onClose: () => void }) {
         )}</>}
         {destinations.length > 0 && <><h3>功能</h3>{destinations.map(n =>
           <a key={n.href} href={n.href} onClick={onClose}>
-            <Icon name={n.href === reportHref ? 'financials' : n.icon} size={16}/>
+            <Icon name={n.icon} size={16}/>
             <span>{n.name}</span><Icon name="arrow" size={14}/>
           </a>
         )}</>}
@@ -94,8 +94,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const app = useApp();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [overlay, setOverlay] = useState<'search' | 'navigation' | 'account' | 'notices' | null>(null);
-  const [financialTab, setFinancialTab] = useState(showingFinancials);
-  const current = app.route === 'data' && financialTab ? reportHref : `#/${app.route}`;
+  const [dataLink, setDataLink] = useState(currentDataLink);
+  const current = app.route === 'data' ? dataLink : `#/${app.route}`;
   const currentName = primaryLinks.find(n => n.href === current)?.name || NAV.find(n => n.route === app.route)?.name;
   const toolIsActive = tools.some(n => n.href === current);
   const shortcut = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
@@ -109,7 +109,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       }
     }
     function onNavigate() {
-      setFinancialTab(showingFinancials());
+      setDataLink(currentDataLink());
       setToolsOpen(false);
       setOverlay(null);
     }
@@ -188,6 +188,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </footer>
       </div>
     </div>
+    <Assistant key={JSON.stringify(app.user?.username)}/>
     <div className="toast-stack" aria-live="polite">{app.toasts.map(t => <div key={t.id} className={`toast toast-${t.tone}`} role="status">
       <Icon name={t.tone === 'error' ? 'warning' : t.tone === 'success' ? 'check' : 'info'} size={18}/>
       <span>{t.message}</span><IconButton icon="close" label="关闭通知" onClick={() => app.dismissToast(t.id)}/>

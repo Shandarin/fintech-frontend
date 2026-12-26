@@ -24,7 +24,7 @@ export function marketAccessPlugin(token) {
   return {name:'local-market-access',configureServer:setup,configurePreviewServer:setup};
 }
 function needsToken(url) {
-  return url?.startsWith('/api/v1/market/realtime/') || url?.startsWith('/api/v1/monitoring/')
+  return url?.startsWith('/api/v1/market/realtime/') || url?.startsWith('/api/v1/monitoring/') || url?.startsWith('/api/v1/screener/')
     || /^\/api\/v1\/filings\/[a-f0-9]{64}\/ocr(?:\?|$)/.test(url || '');
 }
 export function authorizeMarketProxy(proxy,token) {

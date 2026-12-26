@@ -149,3 +149,19 @@ test('bridge can reconcile gross change from sales and cost, with no SG&A duplic
   delete current.facts.cost_of_revenue;
   assert.ok(!profitBridge([prior, current]).some(s => s.label.startsWith('毛利')));
 });
+
+test('fundamental comparisons require one prior fiscal period for the same issuer and basis',()=>{
+  const {priorYear,yearChange,margins}=require('../.test-build/src/features/financials/model.js');
+  const prior=period('2024','10','30'), current=period('2025','12','35');
+  const other={...prior,filing:{...filing,symbol:'00999'}};
+  assert.equal(groupPeriods([prior,other]).length,2);
+  assert.equal(priorYear(current,[prior,other]),prior);
+  assert.equal(priorYear(current,[prior,{...prior,end_date:'2024-12-28'}]),undefined);
+  assert.equal(priorYear(current,[{...prior,basis:'half'},{...prior,currency:'USD'}]),undefined);
+  assert.equal(Math.round(yearChange(current.facts.operating_profit,prior.facts.operating_profit)),20);
+  for(const base of [undefined,fact('0'),fact('-1')])assert.equal(yearChange(fact('1'),base),undefined);
+  assert.equal(yearChange(fact('0'),fact('10')),-100);
+  assert.deepEqual(margins(current),[]);
+  current.facts.revenue=fact('100');
+  assert.deepEqual(margins(current).map(r=>r.value),[35,12]);
+});

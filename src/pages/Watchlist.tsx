@@ -100,7 +100,7 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
     </section>}
     {ids.length < 2 ? <p>请选择 2–4 个价格类标的进行对比。</p> : !current ? <LoadingStatus message="正在加载行情"/> :
       current.errors.length ? <RetryNotice message={current.errors.join('、') + ' 行情加载失败'} onRetry={() => retry(n => n + 1)}/> :
-      model ? <><p>{model.start} 至 {model.end} · 按收盘价计算</p>{table ? <div className="table-scroll"><table className="screen-results"><thead><tr><th>日期</th>{ids.map(id=><th key={id}>{id}</th>)}</tr></thead><tbody>{model.series[0].data.map(([time],i)=><tr key={time}><td>{new Date(time).toISOString().slice(0,10)}</td>{model.series.map(s=><td key={s.id}>{s.data[i][1]==null?'—':s.data[i][1]!.toFixed(2)+'%'}</td>)}</tr>)}</tbody></table></div> : <div ref={setHost}/>}</> : <p>缺少可比较的共同价格区间，请调整周期或标的。</p>}
+      model ? <><p>{model.start} 至 {model.end} · 按收盘价计算</p>{table ? <div className="table-scroll"><table className="screen-results"><thead><tr><th>日期</th>{ids.map(id=><th className="numeric" key={id}>{id}</th>)}</tr></thead><tbody>{model.series[0].data.map(([time],i)=><tr key={time}><td>{new Date(time).toISOString().slice(0,10)}</td>{model.series.map(s=><td className="numeric" key={s.id}>{s.data[i][1]==null?'—':s.data[i][1]!.toFixed(2)+'%'}</td>)}</tr>)}</tbody></table></div> : <div ref={setHost}/>}</> : <p>缺少可比较的共同价格区间，请调整周期或标的。</p>}
   </>;
   return <>
     {expanded ? <Modal wide title={daily?'单日涨跌幅':'区间涨跌幅'} onClose={() => setExpanded(false)}>{content}</Modal> :
@@ -164,10 +164,10 @@ export default function Watchlist() {
     {quotesOpen && <Card className="quote-sidebar" title="自选报价" action={<><Button aria-label="关闭报价栏" onClick={()=>setQuotesOpen(false)}>关闭</Button><Button onClick={()=>setSortDown(!sortDown)}>单日涨跌幅 {sortDown?'↓':'↑'}</Button></>}>
       {!latest.data ? <LoadingStatus message="正在加载报价"/> : <>
       {!!latest.data.failures.length && <RetryNotice message={latest.data.failures.join('、')+' 报价读取失败'} onRetry={latest.retry}/>}
-      <table className="screen-results"><thead><tr><th>标的</th><th>日期</th><th>最新值</th><th>单日涨跌幅</th></tr></thead><tbody>{[...allWatched].sort((a,b)=>{
+      <div className="table-scroll"><table className="screen-results"><thead><tr><th>标的</th><th>日期</th><th className="numeric">最新值</th><th className="numeric">单日涨跌幅</th></tr></thead><tbody>{[...allWatched].sort((a,b)=>{
         const x=latest.data?.quotes.get(a.id)?.daily_return,y=latest.data?.quotes.get(b.id)?.daily_return;
         return x==null ? Number(y!=null) : y==null ? -1 : (sortDown?-1:1)*(x-y);
-      }).map(a=>{const r=latest.data?.quotes.get(a.id);return <tr key={a.id}><td><Button disabled={a.metric!=='close'||selected.includes(a.id)||selected.length>=4} onClick={()=>setSelection([...selected,a.id])}>{a.id}</Button></td><td>{r?.business_date??'—'}</td><td>{r?.value??'—'}</td><td>{r?.daily_return==null?'—':(100*r.daily_return).toFixed(2)+'%'}</td></tr>;})}</tbody></table></>}
+      }).map(a=>{const r=latest.data?.quotes.get(a.id);return <tr key={a.id}><td><Button disabled={a.metric!=='close'||selected.includes(a.id)||selected.length>=4} onClick={()=>setSelection([...selected,a.id])}>{a.id}</Button></td><td>{r?.business_date??'—'}</td><td className="numeric">{r?.value??'—'}</td><td className="numeric">{r?.daily_return==null?'—':(r.daily_return>0?'+':'')+(100*r.daily_return).toFixed(2)+'%'}</td></tr>;})}</tbody></table></div></>}
     </Card>}
     {!!selected.length && <Card className="watch-news" title="标的资讯"><NativeSelect aria-label="资讯标的" value={selected.includes(news)?news:selected[0]} onChange={e=>setNews(e.target.value)}>{selected.map(id=><option key={id}>{id}</option>)}</NativeSelect><AssetNews key={selected.includes(news)?news:selected[0]} asset={selected.includes(news)?news:selected[0]}/></Card>}</div></>;
 }

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { sankey, sankeyLinkHorizontal, type SankeyNode } from 'd3-sankey';
 import { Card } from '../../components/ui';
 import { Icon } from '../../components/Icon';
-import { basisNames, factName, metricNames, sourceLink, type Period } from './model';
+import { basisNames, priorYear, factName, metricNames, sourceLink, type Period } from './model';
 import { incomeFlow, type FlowNode } from './incomeFlow';
 
 type LinkValue = { value: number };
@@ -16,15 +16,10 @@ function rank(n: FlowNode) {
 }
 const margins: Record<string, string> = { gross_profit: '毛利率', operating_profit: '营业利润率', net_income: '净利率', net_income_parent: '归母净利率' };
 
-export function IncomeSankey({ period, periods }: { period: Period; periods: Period[] }) {
-  const graph = useMemo(() => incomeFlow(period), [period]);
+export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:ReturnType<typeof incomeFlow>; period: Period; periods: Period[]; scale:number; unit:string }) {
   const previous = useMemo(() => {
-    const candidates = periods.filter(p => {
-      const gap = (Date.parse(period.end_date) - Date.parse(p.end_date)) / 86400000;
-      return p.currency === period.currency && p.basis === period.basis && p.filing.symbol === period.filing.symbol
-        && p.filing.market === period.filing.market && gap >= 350 && gap <= 380;
-    });
-    return candidates.length === 1 ? incomeFlow(candidates[0]).nodes : [];
+    const prior = priorYear(period,periods);
+    return prior ? incomeFlow(prior).nodes : [];
   }, [period, periods]);
   const layout = useMemo(() => {
     if (!graph.links.length) return;
@@ -47,10 +42,6 @@ export function IncomeSankey({ period, periods }: { period: Period; periods: Per
   const [hover, setHover] = useState('');
   if (!layout) return null;
   const revenue = Number(period.facts.revenue.value);
-  const magnitude = Math.abs(revenue) || Math.max(...layout.nodes.map(n => Math.abs(n.amount)));
-  const scale = magnitude >= 1e8 ? 1e8 : magnitude >= 1e4 ? 1e4 : 1;
-  const currencyName: Record<string, string> = { USD: '美元', CNY: '元人民币', HKD: '港元' };
-  const unit = (scale === 1e8 ? '亿' : scale === 1e4 ? '万' : '') + (currencyName[period.currency] ?? ' ' + period.currency);
   const display = (n: number) => n !== 0 && Math.abs(n / scale) < 0.005
     ? n > 0 ? '<0.01' : '>−0.01' : format.format(n / scale);
   const focus = hover || pinned;

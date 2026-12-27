@@ -188,3 +188,7 @@ export function groupedAmount(value:string) {
   return value.replace(/^([+-]?)(\d+)(?=\.|$)/,(_,sign,whole:string)=>
     sign+whole.replace(/\B(?=(\d{3})+(?!\d))/g,','));
 }
+
+export function disclosureYears(start:number,end:number) {
+  return Array.from({length:end-start+1},(_,i)=>String(end-i));
+}

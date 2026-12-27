@@ -12,10 +12,9 @@ import { Icon } from '../../components/Icon';
 import { LoadingStatus, RetryNotice } from '../../components/RequestStatus';
 import { requestJson } from '../../services/httpClient';
 import { isRecord, isText } from '../../lib/validation';
-import { downloadFile } from '../../lib/files';
 import { FinancialCharts } from './FinancialCharts';
 import { FilingOcr } from './FilingOcr';
-import { marketNames, parseAnalysis, parseFilings, supplementWithOcr, type Analysis, type Filing, type Market } from './model';
+import { disclosureYears, marketNames, parseAnalysis, parseFilings, supplementWithOcr, type Analysis, type Filing, type Market } from './model';
 
 const api = '/market-api/v1';
 const markets: Record<Market, { example: string; pattern: string; source: string; url: string }> = {
@@ -23,7 +22,7 @@ const markets: Record<Market, { example: string; pattern: string; source: string
   HK: { example: '00700', pattern: '[0-9]{1,5}', source: '披露易', url: 'https://www.hkexnews.hk/index_c.htm' },
   US: { example: 'AAPL', pattern: '[A-Za-z0-9.\\-]{1,12}', source: 'SEC EDGAR', url: 'https://www.sec.gov/edgar/search/' },
 };
-type Query = { market: Market; symbol: string; year: string };
+type Query = { market: Market; symbol: string; start: number; end: number };
 type View = 'archive' | 'analysis';
 
 async function filingRequest(path: string, signal: AbortSignal, fallback: string) {
@@ -105,8 +104,10 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
   },[]);
   const [symbol, setSymbol] = useState<string>(security?.symbol ?? pending?.symbol ?? '');
   const yearNow = new Date().getFullYear();
-  const [year, setYear] = useState(String(yearNow));
-  const [query, setQuery] = useState<Query|undefined>(security ? {...security,year} : undefined);
+  const [start,setStart]=useState(yearNow);
+  const [end,setEnd]=useState(yearNow);
+  const years=disclosureYears(1990,yearNow).map(y=><option key={y}>{y}</option>);
+  const [query, setQuery] = useState<Query|undefined>(security ? {...security,start,end} : undefined);
   const [view, setView] = useState<View>('archive');
   return <div className="financials">
     <form className="filings-search" onSubmit={event => {
@@ -114,7 +115,7 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
       const code = symbol.trim().toUpperCase();
       if (code) {
         setView('archive');
-        setQuery({ market, symbol: market === 'HK' ? code.padStart(5, '0') : code, year });
+        setQuery({ market, symbol: market === 'HK' ? code.padStart(5, '0') : code, start,end });
       }
     }}>
       <Field label="证券市场"><NativeSelect disabled={!!security} value={market} onChange={e => {
@@ -123,8 +124,11 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
       <Field label={security?"证券代码":"公司名称或代码"}><Input type="text" readOnly={!!security} value={symbol} autoComplete="off" spellCheck={false}
         inputMode="text" onChange={e => setSymbol(e.target.value)}
         required maxLength={64} title="请选择匹配的公司或输入正确的证券代码" pattern={markets[market].pattern} placeholder={'名称或代码，如 ' + markets[market].example}/></Field>
-      <Field label="披露年" hint="按原件发布年份查询，例如上年度的完整年报通常于次年披露。">
-        <Input type="number" min="1990" max={yearNow} required value={year} onChange={e => setYear(e.target.value)}/>
+      <Field label="披露起始年" hint="按原件发布年份检索，包含起止两年。年报通常在次年披露。">
+        <NativeSelect value={start} onChange={e=>{const y=Number(e.target.value);setStart(y);setEnd(Math.max(y,end));}}>{years}</NativeSelect>
+      </Field>
+      <Field label="披露结束年">
+        <NativeSelect value={end} onChange={e=>{const y=Number(e.target.value);setEnd(y);setStart(Math.min(y,start));}}>{years}</NativeSelect>
       </Field>
       <Button type="submit" icon="search" variant="primary">查询财报</Button>
       <a className="filings-provider" href={markets[market].url} target="_blank" rel="noopener noreferrer">
@@ -141,8 +145,7 @@ function FilingWorkspace({ query, view, setView, onFilings }: LinkedReports & { 
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
   const viewTabs = React.useRef<HTMLDivElement>(null);
   const receive = useCallback((id: string, result: Analysis) => setAnalyses(old => ({ ...old, [id]: result })), []);
-  function toggle(filing: Filing) {
-    if (selected.some(item => item.id === filing.id)) {
+  function remove(filing: Filing) {
       setSelected(rows => rows.filter(row => row.id !== filing.id));
       if (selected.length === 1) {
         setView('archive');
@@ -154,27 +157,27 @@ function FilingWorkspace({ query, view, setView, onFilings }: LinkedReports & { 
       setAnalyses(old => {
         const next = { ...old }; delete next[filing.id]; return next;
       });
-    } else {
-      setSelected(rows => [...rows, filing]);
+  }
+  function analyze(filing:Filing) {
+      setSelected(rows => rows.some(row=>row.id===filing.id)?rows:[...rows, filing]);
       setView('analysis');
       requestAnimationFrame(() => viewTabs.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus());
-    }
   }
   return <>
     {selected.length > 0 && <div ref={viewTabs} className="filings-view-tabs"><Tabs value={view} onChange={next => setView(next as View)}
       items={[{ id: 'archive', label: '披露原件' }, { id: 'analysis', label: '财务分析', count: selected.length }]}/></div>}
     <div hidden={view !== 'archive'}>
-      <FilingList onFilings={onFilings} key={query.year} query={query} selected={selected} toggle={toggle}/>
+      <FilingList onFilings={onFilings} key={query.start+"-"+query.end} query={query} selected={selected} analyze={analyze}/>
     </div>
     {selected.length > 0 && <div hidden={view !== 'analysis'} className="filings-results">
       <div className="filings-selection">{selected.map(filing =>
-        <SelectedFiling key={filing.id} filing={filing} receive={receive} remove={() => toggle(filing)}/>)}</div>
+        <SelectedFiling key={filing.id} filing={filing} receive={receive} remove={() => remove(filing)}/>)}</div>
       {view === 'analysis' && <FinancialCharts periods={selected.flatMap(f => analyses[f.id]?.periods ?? [])}/>}
     </div>}
   </>;
 }
 
-function FilingList({ query, selected, toggle, onFilings }: LinkedReports & { query: Query; selected: Filing[]; toggle: (f: Filing) => void }) {
+function FilingList({ query, selected, analyze, onFilings }: LinkedReports & { query: Query; selected: Filing[]; analyze: (f: Filing) => void }) {
   const [items, setItems] = useState<Filing[]>();
   const [cacheNotice, setCacheNotice] = useState('');
   const [error, setError] = useState('');
@@ -182,23 +185,37 @@ function FilingList({ query, selected, toggle, onFilings }: LinkedReports & { qu
   useEffect(() => {
     const controller = new AbortController();
     setError(''); setItems(undefined); setCacheNotice('');
-    filingRequest('filings?' + new URLSearchParams(query), controller.signal, '披露原件暂时无法加载')
-      .then(body => {
-        const result = parseFilings(body);
-        if (controller.signal.aborted) return;
-        if (isRecord(body) && body.stale === true) {
-          const timestamp = isText(body.cached_at) ? Date.parse(body.cached_at) : NaN;
-          const asOf = Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString('zh-CN') : '';
-          setCacheNotice('披露来源暂时不可用，当前显示缓存目录' + (asOf ? '（' + asOf + '）' : ''));
+    async function load(){
+      const rows=new Map<string,Filing>();
+      const notices:string[]=[], failures:string[]=[];
+      const {market,symbol,start,end}=query;
+      for(const year of disclosureYears(start,end)){
+        try{
+          const body=await filingRequest('filings?'+new URLSearchParams({market,symbol,year}),controller.signal,'披露原件暂时无法加载');
+          if(controller.signal.aborted)return;
+          const result=parseFilings(body);
+          if(onFilings && result.some(item=>item.market!==market || item.symbol!==symbol))throw Error('披露证券不匹配');
+          for(const item of result)rows.set(item.id,item);
+          if(isRecord(body) && body.stale===true){
+            const time=isText(body.cached_at)?Date.parse(body.cached_at):NaN;
+            notices.push(year+' 年使用缓存目录'+(Number.isFinite(time)?'（'+new Date(time).toLocaleString('zh-CN')+'）':''));
+          }
+        }catch(e){
+          if(controller.signal.aborted)return;
+          failures.push(year+' 年：'+messageFrom(e,'披露原件暂时无法加载'));
         }
-        if (onFilings && result.some(item=>item.market!==query.market || item.symbol!==query.symbol)) throw Error('披露证券不匹配');
-        setItems(result);
-        onFilings?.(result);
-      })
-      .catch(error => { if (!controller.signal.aborted) setError(messageFrom(error, '披露原件暂时无法加载')); });
+      }
+      const result=[...rows.values()].sort((a,b)=>b.filing_date.localeCompare(a.filing_date));
+      setCacheNotice(notices.join('、'));
+      setError(failures.join('、'));
+      setItems(result);
+      onFilings?.(result);
+    }
+    void load();
     return () => controller.abort();
   }, [query, retry]);
-  if (error) return <div>
+  const range=query.start===query.end?String(query.start):query.start+'–'+query.end;
+  if (error && !items?.length) return <div>
     <RetryNotice message={error} onRetry={() => setRetry(n => n + 1)}/>
     {query.market === 'US' && <a href={/^\d+$/.test(query.symbol)
       ? 'https://www.sec.gov/edgar/browse/?CIK=' + encodeURIComponent(query.symbol)
@@ -206,50 +223,25 @@ function FilingList({ query, selected, toggle, onFilings }: LinkedReports & { qu
       在 SEC EDGAR 查询 {query.symbol} 的申报原件</a>}
   </div>;
   if (!items) return <LoadingStatus message="正在检索披露原件"/>;
-  if (!items.length) return <div role="status" className="filings-status">{cacheNotice && <p>{cacheNotice}</p>}{query.symbol} 在 {query.year} 年没有检索到财报原件</div>;
+  if (!items.length) return <div role="status" className="filings-status">{cacheNotice && <p>{cacheNotice}</p>}{query.symbol} 在 {range} 年没有检索到财报原件</div>;
   return <Card className="filings-library" title={marketNames[query.market] + ' · ' + query.symbol + ' 披露原件'}
-    action={<span className="filings-meta">{query.year} 年 · {items.length} 份</span>}>
+    action={<span className="filings-meta">{range} 年 · {items.length} 份</span>}>
+    {error && <RetryNotice message={error} onRetry={()=>setRetry(n=>n+1)}/>}
     {cacheNotice && <Notice>{cacheNotice}</Notice>}
     <div className="table-scroll"><Table className="data-table filings-table">
-      <thead><tr><th>报告</th><th>披露日期</th><th>原始文件</th><th>分析</th></tr></thead>
+      <thead><tr><th>报告</th><th>披露日期</th><th>原件</th></tr></thead>
       <tbody>{items.map(filing => {
         const active = selected.some(item => item.id === filing.id);
-        return <tr key={filing.id} className={active ? 'selected-row' : undefined}><td><strong>{filing.title}</strong><small>{filing.form} · {filing.format}</small></td>
+        return <tr key={filing.id} className={active?'selected-row':undefined} onClick={()=>analyze(filing)}>
+          <td><button type="button" id={'filing-action-'+filing.id} title="查看财务分析"><strong>{filing.title}</strong></button>
+            <small>{filing.form} · {filing.format}{active?' · 已选':''}</small></td>
           <td><time dateTime={filing.filing_date}>{filing.filing_date}</time></td>
-          <td><div className="filings-links"><a href={filing.source_url} target="_blank" rel="noopener noreferrer">官方原件<Icon name="external" size={12}/></a>
-            <OriginalDownload filing={filing}/></div></td>
-          <td><Button id={'filing-action-' + filing.id} aria-pressed={active} icon={active ? 'minus' : 'plus'} variant={active ? 'ghost' : 'secondary'} onClick={() => toggle(filing)}>{active ? '移出分析' : '加入分析'}</Button></td></tr>;
+          <td><a className="filing-original" href={filing.source_url} target="_blank" rel="noopener noreferrer"
+            onClick={e=>e.stopPropagation()} title="打开官方原件" aria-label={'打开官方原件：'+filing.title}><Icon name="external" size={15}/></a></td>
+        </tr>;
       })}</tbody>
     </Table></div>
   </Card>;
-}
-
-function OriginalDownload({ filing }: { filing: Filing }) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const request = React.useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
-  async function download() {
-    const controller = new AbortController();
-    request.current = controller; setLoading(true); setError('');
-    try {
-      const response = await fetch(api + '/filings/' + encodeURIComponent(filing.id) + '/original', { signal: controller.signal });
-      if (!response.ok || !response.headers.get('content-disposition')?.toLowerCase().startsWith('attachment')) {
-        throw new Error('原件下载失败');
-      }
-      const blob = await response.blob();
-      if (controller.signal.aborted) return;
-      if (!blob.size) throw new Error('原件为空');
-      const name = [filing.symbol, filing.filing_date, filing.title].join('_').replace(/[<>:"/\\|?*]/g, '_').slice(0, 155);
-      downloadFile(name + '.' + filing.format.toLowerCase(), blob);
-    } catch {
-      if (!controller.signal.aborted) setError('下载失败，请重试');
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
-  }
-  return <><Button busy={loading} icon="download" variant="ghost" onClick={download}>{loading ? '下载中' : '下载'}</Button>
-    {error && <span role="alert" className="field-error">{error}</span>}</>;
 }
 
 function SelectedFiling({ filing, receive, remove }: { filing: Filing; receive: (id: string, result: Analysis) => void; remove: () => void }) {

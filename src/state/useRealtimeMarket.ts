@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {validWatch,marketRequest,rememberInstruments,MarketHttpError,validSequence,type Instrument,type QuoteView,type ItemError,type IntradayResponse} from '../services/realtimeMarket';
+import {quoteRetryDelay,validWatch,marketRequest,rememberInstruments,MarketHttpError,validSequence,type Instrument,type QuoteView,type ItemError,type IntradayResponse} from '../services/realtimeMarket';
 
 import {useApp} from './AppContext';
 
@@ -23,12 +23,13 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:str
     const controller=new AbortController();let stopped=false,timer:ReturnType<typeof setTimeout>,retry=0,lastSeen=Date.now(),sequence:{id:string;sequence:number}|null=null;
     let pendingRetry:ReturnType<typeof setTimeout>|undefined;
     const connect=async()=>{
+      let pendingAttempts=0;
       setStatus(retry?'正在重连':'正在连接');
       try {
         const instruments=await marketRequest<{items:Instrument[]}>('instruments',controller.signal);
         for(const id of desired.current.filter(id=>!instruments.items.some(i=>i.instrument_id===id))){
           const restored=await marketRequest<{status:string;items:Instrument[]}>('search?'+new URLSearchParams({q:id}),controller.signal);
-          if(restored.status==='PENDING')throw new Error('正在恢复自选资产，等待来源请求预算');
+          if(restored.status==='PENDING')throw new Error('正在恢复自选，稍后自动重试');
           instruments.items.push(...restored.items);
         }
         const ticket=await marketRequest<{ticket:string}>('ws-ticket',controller.signal,'POST');
@@ -45,7 +46,11 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:str
             if(m.type==='subscription_ack' && m.request_id===latestRequest.current){
               const rejected:ItemError[]=m.rejected;setErrors(Object.fromEntries(rejected.map(e=>[e.instrument_id,e.code])));
               if(pendingRetry)clearTimeout(pendingRetry);
-              if(rejected.some(e=>['PENDING','UNVERIFIED'].includes(e.code)))pendingRetry=setTimeout(send,15000);
+              const delay=quoteRetryDelay(rejected,pendingAttempts);
+              if(delay && rejected.some(e=>desired.current.includes(e.instrument_id))){
+                pendingAttempts++;
+                pendingRetry=setTimeout(send,delay);
+              }else pendingAttempts=0;
             }
             if((m.type==='snapshot' && m.request_id===latestRequest.current) || m.type==='quote_update') {
               setQuotes(Object.fromEntries((m.items as QuoteView[]).filter(v=>v.quote && desired.current.includes(v.quote.instrument_id)).map(v=>[v.quote.instrument_id,v])));
@@ -53,7 +58,7 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:str
             if(m.type==='error')setFailure('订阅请求被拒绝：'+m.code);
           }catch{setFailure('行情协议解析失败，正在重新连接');ws.close();}
         };
-        ws.onclose=()=>{if(stopped)return;socket.current=null;setStatus('连接中断');timer=setTimeout(connect,Math.min(60000,7000*2**retry++));};
+        ws.onclose=()=>{if(stopped)return;clearTimeout(pendingRetry);socket.current=null;setStatus('连接中断');timer=setTimeout(connect,Math.min(60000,7000*2**retry++));};
         ws.onerror=()=>ws.close();
       }catch(e){
         if(stopped)return;setStatus('连接失败');setFailure(e instanceof Error?e.message:'行情连接失败');

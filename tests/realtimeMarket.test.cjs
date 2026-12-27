@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {validWatch,realtimeOnlyIds,priceFields,validSequence,marketRequest}=require('../.test-build/src/services/realtimeMarket.js');
+const {quoteRetryDelay,validWatch,realtimeOnlyIds,priceFields,validSequence,marketRequest}=require('../.test-build/src/services/realtimeMarket.js');
 test('watchlist validation preserves an intentionally empty list and caps unique assets',()=>{
   assert.deepEqual(validWatch([]),[]);
   assert.deepEqual(validWatch(['FX:SPOT:USD:CNH','FX:SPOT:USD:CNH',null,'bad token']),['FX:SPOT:USD:CNH']);
@@ -107,4 +107,11 @@ test('watchlist retains home instruments without duplicating historical or other
   assert.deepEqual(realtimeOnlyIds(ids,catalog),ids.slice(0,2));
   assert.deepEqual(realtimeOnlyIds(ids,catalog,[ids[1],'CSI300']),[ids[1]]);
   assert.deepEqual(realtimeOnlyIds(ids,[],[]),[]);
+});
+
+test('pending quotes retry early once, permanent rejections do not poll',()=>{
+  assert.equal(quoteRetryDelay([{code:'PENDING'}],0),5000);
+  assert.equal(quoteRetryDelay([{code:'UNVERIFIED'}],1),15000);
+  assert.equal(quoteRetryDelay([{code:'ACCESS_DENIED'}],0),null);
+  assert.equal(quoteRetryDelay([],1),null);
 });

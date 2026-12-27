@@ -58,7 +58,9 @@ export function Assistant() {
   },[conversation,storageKey]);
   useEffect(()=>{ if(open && !history && !seed) input.current?.focus(); },[open,mode,history,seed]);
   useEffect(()=>{ if(log.current) log.current.scrollTop=history?0:log.current.scrollHeight; },[turns,open,history,busy,partial]);
-  function close(){ setOpen(false); requestAnimationFrame(()=>launch.current?.focus()); }
+  const floatingLaunch=useRef<HTMLButtonElement>(null);
+  const fromFloating=useRef(false);
+  function close(){ setOpen(false); requestAnimationFrame(()=>(fromFloating.current?floatingLaunch:launch).current?.focus()); }
   function fill(value:string){ setDraft(d=>({...d,[mode]:value})); input.current?.focus(); }
   function add(turn:Turn){ setTurns(t=>[...t,turn]); }
   async function send(){
@@ -92,9 +94,12 @@ export function Assistant() {
   const visible=history?turns.slice().reverse():turns.slice(start);
   const brand=<span className="assistant-logo" aria-hidden="true">AI</span>;
   return <>
-    <button ref={launch} className="assistant-launch" aria-expanded={open} aria-label={open ? "收起投资助手" : "展开投资助手"} title="投资助手" onClick={()=>open ? close() : setOpen(true)}>
+    <button ref={launch} className="assistant-launch" aria-expanded={open} aria-label={open ? "收起投资助手" : "展开投资助手"} title="投资助手" onClick={()=>{if(open)close();else{fromFloating.current=false;setOpen(true);}}}>
       {brand}
     </button>
+    {!open && <button ref={floatingLaunch} className="assistant-floating" onClick={()=>{fromFloating.current=true;setOpen(true);}}>
+      {brand}投资助手
+    </button>}
     {open && <section className={'assistant-panel'+(large?' enlarged':'')} aria-label="投资助手"
       onKeyDown={e=>{if(e.key==='Escape'&&!seed)close();}}>
       <header>
@@ -127,7 +132,7 @@ export function Assistant() {
           <div>{(Object.keys(modes) as Mode[]).map(m=><button key={m} disabled={busy} aria-pressed={mode===m} onClick={()=>setMode(m)}>{modes[m]}</button>)}
           <Button variant="primary" disabled={busy||!draft[mode].trim()||((mode==='AI'||mode==='PRICE')&&!monitor.write)} onClick={send}>{mode==='screen'||mode==='chat'?'发送':'设置'}</Button></div>
         </div>
-        <small>{mode==='chat'?'对话保存于服务端，最近 10 轮和查询结果会发送至模型。':mode==='screen'?'每次独立筛选，条件将发送至 AI。':!monitor.write?'当前无法写入监控，请检查登录、权限和服务连接。':mode==='AI'?'使用联网搜索，确认时间和条件后保存。':'下一步选择标的和价格条件，保存后生效。'}</small>
+        {mode!=='chat' && <small>{mode==='screen'?'每次独立筛选，条件将发送至 AI。':!monitor.write?'当前无法写入监控，请检查登录、权限和服务连接。':mode==='AI'?'使用联网搜索，确认时间和条件后保存。':'下一步选择标的和价格条件，保存后生效。'}</small>}
       </>}
     </section>}
     {seed&&monitor.write&&<Suspense fallback={<span role="status">加载监控设置…</span>}>

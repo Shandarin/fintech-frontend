@@ -59,23 +59,35 @@ function RealtimeStatus({market}:{market:RealtimeMarket}) {
   if(market.status==='已连接' && !market.failure)return null;
   return <p className="small muted" role="status">{market.status}{market.failure?' · '+market.failure:''}{market.status!=='已连接' && Object.keys(market.quotes).length?'；下方报价不代表当前状态':''}{market.status!=='已连接' && <Button variant="ghost" onClick={market.retry}>重试连接</Button>}</p>;
 }
-export function RealtimeWatchlist({market,onRemove}:{market:RealtimeMarket;onRemove?:(id:string)=>void}) {
-  const [previousCloses,setPreviousCloses]=useState<Record<string,IntradayResponse>>({});
-  const [closeErrors,setCloseErrors]=useState<Record<string,string>>({});
+function WatchlistChange({id,q,connected}:{id:string;q?:QuoteView['quote'];connected:boolean}) {
+  const [close,setClose]=useState<IntradayResponse>();
+  const [error,setError]=useState('');
+  const price=q?.last_price || q?.index_value;
+  const ready=connected && !!price?.value && !!price.source_time;
   useEffect(()=>{
-    const controller=new AbortController(); let timer:ReturnType<typeof setTimeout>;
-    setPreviousCloses({}); setCloseErrors({});
+    if(!ready)return;
+    const controller=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
     const refresh=async()=>{
-      await Promise.all(market.watch.map(async id=>{
-        try {
-          const result=await marketRequest<IntradayResponse>('intraday?'+new URLSearchParams({instrument_id:id}),controller.signal);
-          if(!controller.signal.aborted){setPreviousCloses(current=>({...current,[id]:result}));setCloseErrors(current=>({...current,[id]:result.error || (result.data?'':issueText(result.status))}));}
-        } catch(error) { if(!controller.signal.aborted){setPreviousCloses(current=>{const next={...current};delete next[id];return next;});setCloseErrors(current=>({...current,[id]:error instanceof Error?error.message:'昨收价读取失败'}));} }
-      }));
-      if(!controller.signal.aborted)timer=setTimeout(refresh,60000);
+      try {
+        const result=await marketRequest<IntradayResponse>('intraday?'+new URLSearchParams({instrument_id:id}),controller.signal);
+        if(controller.signal.aborted)return;
+        setClose(result);
+        setError(result.error || (result.data?'':issueText(result.status)));
+      }catch(e){
+        if(controller.signal.aborted)return;
+        setClose(undefined);
+        setError(e instanceof Error?e.message:'昨收价读取失败');
+      }
+      timer=setTimeout(refresh,60000);
     };
-    void refresh(); return ()=>{controller.abort();clearTimeout(timer);};
-  },[market.watch,market.connected]);
+    void refresh();
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[id,ready]);
+  const change=ready?watchlistReturn(q,close):null;
+  return <td className={change===null?'muted':change>0?'realtime-change-up':change<0?'realtime-change-down':'muted'} title={change===null?(error || '缺少同一交易日的报价或有效昨收价'):'昨收 '+close?.data?.previous_close}>{change===null?'—':signedPercent(change)}</td>;
+}
+export function RealtimeWatchlist({market,onRemove}:{market:RealtimeMarket;onRemove?:(id:string)=>void}) {
   const [venue,setVenue]=useState('ALL');
   const [sort,setSort]=useState<'NONE'|'ASC'|'DESC'>('NONE');
   const venueOf=(id:string)=>market.catalog.find(i=>i.instrument_id===id)?.venue || id.split(':')[1];
@@ -102,12 +114,11 @@ export function RealtimeWatchlist({market,onRemove}:{market:RealtimeMarket;onRem
         const code=id.startsWith('FX:')?id.split(':').slice(-2).join('/'):id.split(':').at(-1);
         const assetLabel=<><strong>{instrumentName(id)}</strong><span><b className={'realtime-market-tag tag-'+tag}>{tag}</b> {code}</span></>;
         const error=market.errors[id]||view?.error;
-        const change=watchlistReturn(q,previousCloses[id]);
         return <tr key={id} className={!onRemove && market.selected===id?'selected':''}>
           <th scope="row">{onRemove ? <div className="realtime-asset">{assetLabel}</div> :
             <button type="button" className="realtime-asset" aria-pressed={market.selected===id} onClick={()=>market.setSelected(id)}>{assetLabel}</button>}</th>
-          <td className="realtime-current">{fields.length?fields.map(({label,price})=><div key={label}><strong>{price.value}</strong>{label!=='成交' && <small>{label}</small>}{onRemove && price.source_time && <small>{new Date(price.source_time).toLocaleString('zh-CN')}</small>}</div>):<span className="muted">—</span>}{error && <small className="realtime-row-error">{issueText(error)}</small>}</td>
-          <td className={change===null?'muted':change>0?'realtime-change-up':change<0?'realtime-change-down':'muted'} title={change===null?(closeErrors[id] || '缺少同一交易日的报价或有效昨收价'):'昨收 '+previousCloses[id]?.data?.previous_close}>{change===null?'—':signedPercent(change)}</td>{!onRemove && <><td className="muted">—</td><td className="muted">—</td><td className="muted">—</td></>}
+          <td className="realtime-current">{fields.length?fields.map(({label,price})=><div key={label}><strong>{price.value}</strong>{label!=='成交' && <small>{label}</small>}{onRemove && price.source_time && <small>{new Date(price.source_time).toLocaleString('zh-CN')}</small>}</div>):!error && <span className="muted">—</span>}{error && <small className="realtime-row-error">{issueText(error)}</small>}</td>
+          <WatchlistChange id={id} q={q} connected={market.connected}/>{!onRemove && <><td className="muted">—</td><td className="muted">—</td><td className="muted">—</td></>}
           <td><div className="realtime-row-actions"><Info label={instrumentName(id)+'报价详情'}>{view?<>{q.provider} · {q.feed} · {issueText(view.freshness)}<br/>{fields.map(({label,price})=><span key={label}>{label}来源时间：{price.source_time?new Date(price.source_time).toLocaleString('zh-CN'):'未知'}<br/></span>)}来源状态：{view.source_health}<br/>数据等级：{q.data_tier}；延迟：{q.delay_seconds===null?'未知':q.delay_seconds+' 秒'}；市场状态：{q.market_status}</>:'等待报价'}</Info><IconButton icon="close" label={onRemove ? '移出自选 ' + id : '移除'+instrumentName(id)} onClick={()=>onRemove ? onRemove(id) : market.setWatch(market.watch.filter(item=>item!==id))}/></div></td>
         </tr>;
       })}</tbody>

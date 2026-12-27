@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseFilings, parseAnalysis, groupPeriods, profitBridge, sourceLink, dupont } = require('../.test-build/src/features/financials/model.js');
+const { disclosureYears, parseFilings, parseAnalysis, groupPeriods, profitBridge, sourceLink, dupont } = require('../.test-build/src/features/financials/model.js');
 const { incomeFlow } = require('../.test-build/src/features/financials/incomeFlow.js');
 const { supplementWithOcr } = require('../.test-build/src/features/financials/model.js');
 
@@ -171,4 +171,9 @@ test('source amount formatting preserves decimal places and integers above Numbe
   assert.equal(groupedAmount('-9007199254740993.00400'),'-9,007,199,254,740,993.00400');
   assert.equal(groupedAmount('0.00'),'0.00');
   assert.equal(groupedAmount('1e-7'),'1e-7');
+});
+
+test('disclosure range includes both endpoints newest first',()=>{
+  assert.deepEqual(disclosureYears(2023,2025),['2025','2024','2023']);
+  assert.deepEqual(disclosureYears(2025,2025),['2025']);
 });

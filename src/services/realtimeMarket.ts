@@ -19,7 +19,11 @@ export function priceFields(q:QuoteView['quote']):{label:string;price:Price}[] {
 }
 export const names:Record<string,string> = {'EQUITY:XSHG:600519':'贵州茅台','EQUITY:XSHE:000001':'平安银行','EQUITY:XHKG:00700':'腾讯控股','ETF:XSHG:510300':'沪深300 ETF','INDEX:XSHG:000001':'上证指数','EQUITY:US:AAPL':'Apple','EQUITY:US:MSFT':'Microsoft','ETF:US:SPY':'SPDR S&P 500 ETF','INDEX:US:SP500':'标普500','FX:SPOT:USD:CNH':'美元 / 离岸人民币','FX:SPOT:EUR:USD':'欧元 / 美元'};
 export const instrumentName = (id:string) => names[id] || id;
-export const issueText = (code:string) => ({UNSUPPORTED:'暂不支持',NOT_CONFIGURED:'来源未配置',DISABLED:'来源未启用',UNVERIFIED:'来源尚未验证',PENDING:'等待请求预算 / 验证',CAPACITY_EXCEEDED:'订阅容量已满',NO_DATA:'来源暂无数据',PARSE_FAILED:'来源解析失败',UPSTREAM_UNAVAILABLE:'来源暂不可用',RATE_LIMITED:'来源限流',ACCESS_DENIED:'来源拒绝访问',STALE:'验证过期',FRESH:'已验证',UNKNOWN:'状态未知',MARKET_CLOSED:'市场休市'} as Record<string,string>)[code] || code;
+export const issueText = (code:string) => ({UNSUPPORTED:'暂不支持',NOT_CONFIGURED:'来源未配置',DISABLED:'来源未启用',UNVERIFIED:'来源尚未验证',PENDING:'正在获取行情…',CAPACITY_EXCEEDED:'订阅容量已满',NO_DATA:'来源暂无数据',PARSE_FAILED:'来源解析失败',UPSTREAM_UNAVAILABLE:'来源暂不可用',RATE_LIMITED:'来源限流',ACCESS_DENIED:'来源拒绝访问',STALE:'验证过期',FRESH:'已验证',UNKNOWN:'状态未知',MARKET_CLOSED:'市场休市'} as Record<string,string>)[code] || code;
+export function quoteRetryDelay(rejected:ItemError[], attempt:number) {
+  if (!rejected.some(e=>e.code==='PENDING'||e.code==='UNVERIFIED')) return null;
+  return attempt===0 ? 5000 : 15000;
+}
 export class MarketHttpError extends Error { constructor(public status:number){super(status===401?'请登录后查看实时行情':status===403?'当前账号无实时行情权限':status===503?'行情服务未启用':status===429?'连接请求过多，请稍后重试':`行情请求失败（${status}）`);} }
 export async function marketRequest<T>(path:string,signal:AbortSignal,method='GET'):Promise<T> {
   const response=await protectedRequest('/api/v1/market/realtime/'+path,{method,signal,cache:'no-store',redirect:'error'});

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useCatalog, historyOptions, useComparison } from '../features/market/queries';
 import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
@@ -16,11 +16,15 @@ import MarketChart, { type Quote, type ChartWindow, type Peer } from '../compone
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { useApp } from '../state/AppContext';
-import { filingSecurity, visibleAssets, type MarketAsset } from '../features/market/assets';
+import { filingSecurity, searchAssets, visibleAssets, type MarketAsset } from '../features/market/assets';
 
 type Session = { version?:string; session_id: string; start_date: string; end_date: string; result_count: number; model_id: string };
 type StateRow = { business_date: string; state_name: string; state_id: number };
 
+function detailTab() {
+  const tab = new URLSearchParams(location.hash.split('?')[1]).get('detail');
+  return tab && ['finance','state','news','data'].includes(tab) ? tab : 'price';
+}
 const assetFromLocation = () => new URLSearchParams(location.hash.split('?')[1] || '').get('asset') || '';
 const hasValue = hasQuoteValue;
 
@@ -32,18 +36,27 @@ export default function HistoricalQuotes(): React.ReactElement {
   const [group, setGroup] = useState('');
   const [watchedOnly, setWatchedOnly] = useState(false);
   const [collapsed,setCollapsed]=useState(()=>window.matchMedia?.('(max-width: 800px)').matches ?? false);
-  const [tab,setTab]=useState('price');
+  const [tab,selectTab]=useState(detailTab);
+  const [compare,setCompare]=useState(false);
+  const [comparisonIds,setIds]=useState<string[]>([]);
+  function setTab(next:string) {
+    selectTab(next);
+    const query = new URLSearchParams(location.hash.split('?')[1]);
+    query.set('detail',next);
+    history.replaceState(history.state,'','#/data?'+query);
+  }
   const windowRef=React.useRef<ChartWindow>({preset:3});
   const assets = useMemo(() => visibleAssets(catalog, app.user), [catalog, app.user]);
   const current = asset ? assets.find(item => item.id === asset) : assets.find(item => item.id === '沪深300') || assets[0];
   const id = current?.id;
   const groups = Array.from(new Set(assets.map(item => item.group).filter(Boolean)));
-  const filtered = assets.filter(item => (!group || item.group === group) &&
-    (!watchedOnly || app.state.watchlist.includes(item.id)) && [item.id,item.name,item.code].some(v=>v?.toLowerCase().includes(query.trim().toLowerCase())));
-  const latest=useLatestQuotes(collapsed?[]:filtered);
+  const filtered = searchAssets(assets, query).filter(item => (!group || item.group === group) &&
+    (!watchedOnly || app.state.watchlist.includes(item.id)));
+  const primary=useQuery(historyOptions(id??'',current?.metric??''));
+  const latest=useLatestQuotes(collapsed?[]:filtered,!current || !primary.isPending);
 
   useEffect(() => {
-    const sync = () => { setAsset(assetFromLocation()); };
+    const sync = () => { setAsset(assetFromLocation()); selectTab(detailTab()); };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -58,7 +71,7 @@ export default function HistoricalQuotes(): React.ReactElement {
     const parameters = new URLSearchParams(location.hash.split('?')[1] || '');
     parameters.set('tab', 'history');
     parameters.set('asset', next);
-    history.replaceState(null, '', '#/data?' + parameters);
+    history.replaceState(history.state, '', '#/data?' + parameters);
   }
 
   return <>
@@ -100,12 +113,15 @@ export default function HistoricalQuotes(): React.ReactElement {
       {!!latest.data?.failures.length && <RetryNotice message="部分报价读取失败" onRetry={latest.retry}/>}
       </>}
       </div>
-      {current ? <AssetDetail key={current.id} current={current} assets={assets} tab={tab} setTab={setTab} windowRef={windowRef}/> : <p>当前资产不在可用目录中，请重新选择。</p>}
+      {current ? <AssetDetail history={primary} key={current.id} current={current} assets={assets} tab={tab==='finance' && !filingSecurity(current)?'price':tab}
+        compare={compare && current.metric==='close'} setCompare={setCompare} ids={comparisonIds.filter(peer=>peer!==id && current.metric==='close')} setIds={setIds} setTab={setTab} windowRef={windowRef}/> : <p>当前资产不在可用目录中，请重新选择。</p>}
     </div>}
   </>;
 }
 
-function AssetDetail({current,assets,windowRef,tab,setTab}:{
+function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCompare,ids,setIds}:{
+  history:UseQueryResult<Quote[]>;
+  compare:boolean;setCompare:(v:boolean)=>void;ids:string[];setIds:(v:string[])=>void;
   current:MarketAsset; assets:MarketAsset[]; windowRef:React.MutableRefObject<ChartWindow>;
   tab:string; setTab:(value:string)=>void;
 }) {
@@ -114,9 +130,7 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
   const security=filingSecurity(current);
   const [stories,setStories]=useState<AssetStory[]>();
   const [filings,setFilings]=useState<Filing[]>([]);
-  const [compare,setCompare]=useState(false);
-  const [ids,setIds]=useState<string[]>([]);
-  const comparison=useComparison(ids);
+  const comparison=useComparison(history.isPending?[]:ids);
   const peerLoading=comparison.loading;
   const peerError=comparison.errors.length?'对比行情加载失败':'';
   const peers=useMemo<Peer[]>(()=>comparison.items.filter(item=>item.rows.some(hasValue))
@@ -125,7 +139,6 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
     ...(stories ?? []).flatMap(s=>s.date_known && s.business_date?[{date:s.business_date,title:s.title || '相关资讯',kind:'讯'}]:[]),
     ...filings.map(f=>({date:f.filing_date,title:f.title,kind:'报'}))
   ],[stories,filings]);
-  const history=useQuery(historyOptions(id,metric));
   const loading=history.isFetching;
   const error=history.isError?'行情暂时无法加载':'';
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -143,6 +156,7 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
 
 
   useEffect(() => {
+    if(history.isPending) return;
     setSessions([]);
     setStates([]);
     setOverlayError('');
@@ -164,7 +178,7 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
       setSession(ordered[0]?.session_id || '');
     }).catch(() => { if (!controller.signal.aborted) setOverlayError('回放状态暂时无法加载'); });
     return () => controller.abort();
-  }, [id, overlayReload]);
+  }, [id, overlayReload, history.isPending]);
 
   useEffect(() => {
     setStates([]);
@@ -188,7 +202,7 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
   const delta = previous && hasValue(previous) && previous.business_date!==last.business_date ? Number(last.value)-Number(previous.value) : null;
   const activeSession = sessions.find(s=>s.session_id===session);
   const chartTab=tab==='price'||tab==='state';
-  const tabs=[{id:'price',label:'行情走势'},{id:'finance',label:'财务分析'},{id:'state',label:'市场状态'},{id:'news',label:'资讯'},{id:'data',label:'数据'}];
+  const tabs=[{id:'price',label:'行情走势'},...(security?[{id:'finance',label:'财务分析'}]:[]),{id:'state',label:'市场状态'},{id:'news',label:'资讯'},{id:'data',label:'数据'}];
   return <div className="market-detail">
     <Card className="market-quote-card">
       <div className="quote-heading">
@@ -204,6 +218,7 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
         </div>
         <div className="quote-actions">
           {metric==='close' && assets.some(a=>a.id!==id && a.metric==='close') && <Button aria-expanded={compare} onClick={()=>{setCompare(!compare);setTab('price');}}>对比{ids.length?' ('+ids.length+')':''}</Button>}
+          {!security && id.startsWith('EQUITY:') && <a className="text-link" href="#/data?tab=financials">手动查询财报</a>}
           {last && <Button icon="download" onClick={()=>downloadCsv(id+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,id,row.record_id??'']))}>导出全部</Button>}
           <Button icon="refresh" busy={loading} onClick={()=>history.refetch()}>刷新</Button>
         </div>
@@ -227,24 +242,22 @@ function AssetDetail({current,assets,windowRef,tab,setTab}:{
           {sessions.length>0 && <div className="asset-controls">
             <Field label="市场状态"><NativeSelect value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>
               <option value="">不叠加</option>
-              {sessions.map(s=><option key={s.session_id} value={s.session_id}>{s.start_date} 至 {s.end_date} · {s.model_id}</option>)}
+              {sessions.map((s,i)=><option key={s.session_id} value={s.session_id}>{s.start_date.slice(2)} 至 {s.end_date.slice(2)}{sessions.some(other=>other!==s && other.start_date===s.start_date && other.end_date===s.end_date)?' · '+(i+1):''}</option>)}
             </NativeSelect></Field>
-            {!!states.length && <strong>{states.at(-1)?.business_date} · {states.at(-1)?.state_name}</strong>}
           </div>}
           {tab==='state' && !sessions.length && !overlayError && <a className="text-link" href="#/regimes">查看市场回放</a>}
         </>}
         {last && (chartTab || tab==='data') && <MarketChart asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}
-        {activeSession && (chartTab || tab==='data') && <details className="chart-data-details" open={tab==='state' || stateDetails} onToggle={e=>setStateDetails(e.currentTarget.open)}>
+        {activeSession && (chartTab || tab==='data') && <details className="chart-data-details" open={stateDetails} onToggle={e=>setStateDetails(e.currentTarget.open)}>
           <summary>市场状态与模型详情</summary>
           <p>模型 ID {activeSession.model_id} · 回放 ID {session} {activeSession.version && ' · 模型版本 '+activeSession.version}</p>
-          {(tab==='state'||stateDetails) && <div><table className="data-table"><thead><tr><th>交易日</th><th>市场状态</th><th>状态 ID</th></tr></thead>
+          {stateDetails && <div><table className="data-table"><thead><tr><th>交易日</th><th>市场状态</th><th>状态 ID</th></tr></thead>
           <tbody>{states.slice().reverse().map(s=><tr key={s.business_date}><td>{s.business_date}</td><td>{s.state_name}</td><td>{s.state_id}</td></tr>)}</tbody></table></div>}
         </details>}
         {tab==='news' && stories?.length===0 && <a className="text-link" href="#/data?tab=news">浏览全部资讯研报</a>}
-        {tab==='finance' && (security ? <FinancialReports security={security} onFilings={setFilings}/> :
-          <p>缺少可确认的上市公司证券代码。<a className="text-link" href="#/data?tab=financials">手动查询财报</a></p>)}
+        {tab==='finance' && security && <FinancialReports security={security} onFilings={setFilings}/>}
       </div>
     </Card>
-    <div hidden={tab!=='news' && tab!=='price'}><AssetNews asset={id} onStories={setStories}/></div>
+    {(!history.isPending || tab==='news') && <div hidden={tab!=='news' && tab!=='price'}><AssetNews asset={id} windCode={current.code} onStories={setStories}/></div>}
   </div>;
 }

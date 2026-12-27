@@ -44,7 +44,7 @@ export type Session = {
   result_count?: number; expected_results?: number; warmup_count?: number; warmup_required?: number; error?: string;
 };
 export type Model = {
-  model_id: string; asset_id: string; training_end?: string; replay_start?: string; replay_end?: string;
+  model_id: string; asset_id: string; training_start?: string; training_end?: string; replay_start?: string; replay_end?: string;
   feature_names: string[]; feature_version?: string; state_names?: string[];
 };
 export type RallyWatch = {
@@ -121,6 +121,7 @@ export function modelFrom(value: unknown): Model | undefined {
   if (!isRecord(value) || !isText(value.model_id) || !isText(value.asset_id)) return undefined;
   return {
     model_id: value.model_id, asset_id: value.asset_id,
+    ...(isDate(value.training_start)?{training_start:value.training_start}:{}),
     training_end: isDate(value.training_end) ? value.training_end : undefined,
     replay_start: isDate(value.replay_start) ? value.replay_start : undefined,
     replay_end: isDate(value.replay_end) ? value.replay_end : undefined,
@@ -237,4 +238,11 @@ export function preferredModel(models: Model[], asset: string, requestedId: stri
 export function offlineOnly<T extends { asset_id: string; model_id: string }>(online: Model[], archives: readonly T[]) {
   return archives.filter(file => !online.some(model =>
     model.asset_id === file.asset_id || model.model_id === file.model_id));
+}
+
+export function modelLabel(model:Model,options:Model[]) {
+  const peers=options.filter(m=>m.asset_id===model.asset_id && m.training_end===model.training_end);
+  const suffix=model.model_id.slice(-6);
+  const unique=peers.filter(m=>m.model_id.endsWith(suffix)).length===1;
+  return [model.asset_id,model.training_end,peers.length>1?(unique?suffix:model.model_id):''].filter(Boolean).join(' · ');
 }

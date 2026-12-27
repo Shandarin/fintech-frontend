@@ -1,3 +1,8 @@
+import { LoginButton } from '../../components/AccountPanel';
+import { useApp } from '../../state/AppContext';
+import { useCatalog,useNewsCodes } from '../market/queries';
+import { filingSecurity,visibleAssets,newsEquity } from '../market/assets';
+import { instrumentName,marketRequest,type SearchResponse,issueText } from '../../services/realtimeMarket';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Info, Field, Notice, Tabs } from '../../components/ui';
 import { Input } from '../../components/ui/input';
@@ -16,7 +21,7 @@ const api = '/market-api/v1';
 const markets: Record<Market, { example: string; pattern: string; source: string; url: string }> = {
   CN: { example: '600519', pattern: '[0-9]{6}', source: '巨潮资讯', url: 'https://www.cninfo.com.cn/' },
   HK: { example: '00700', pattern: '[0-9]{1,5}', source: '披露易', url: 'https://www.hkexnews.hk/index_c.htm' },
-  US: { example: 'AAPL', pattern: '[A-Za-z0-9.\\-]+', source: 'SEC EDGAR', url: 'https://www.sec.gov/edgar/search/' },
+  US: { example: 'AAPL', pattern: '[A-Za-z0-9.\\-]{1,12}', source: 'SEC EDGAR', url: 'https://www.sec.gov/edgar/search/' },
 };
 type Query = { market: Market; symbol: string; year: string };
 type View = 'archive' | 'analysis';
@@ -34,9 +39,71 @@ function messageFrom(error: unknown, fallback: string) {
 }
 
 type LinkedReports = {security?: Pick<Query,'market'|'symbol'>; onFilings?: (items: Filing[]) => void};
+function CompanySearch({market,symbol,choose}:{market:Market;symbol:string;choose:(code:string)=>void}) {
+  const {user,state}=useApp();
+  const {data:catalog=[]}=useCatalog();
+  const [remote,setRemote]=useState<SearchResponse['items']>([]);
+  const [status,setStatus]=useState('');
+  const term=symbol.trim().toUpperCase();
+  const allowed=user?.permissions.includes('market:read');
+  const lookup=market==='CN' && !!term && !/^\d{6}$/.test(term);
+  const {data:codes=[],isLoading,isError,refetch}=useNewsCodes(lookup);
+  const indexed=React.useMemo(()=>codes.flatMap(code=>{
+    const id=newsEquity(code);
+    return id?[{id,name:instrumentName(id),metric:'close',group:''}]:[];
+  }),[codes]);
+  useEffect(()=>{
+    setRemote([]);setStatus('');
+    if(!term || !allowed || (market==='CN' && /^\d{6}$/.test(term))) return;
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try {
+        const result=await marketRequest<SearchResponse>('search?'+new URLSearchParams({q:term}),controller.signal);
+        if(controller.signal.aborted) return;
+        setRemote(result.items.filter(item=>item.asset_type==='EQUITY'));
+        if(result.status!=='OK') setStatus(issueText(result.status));
+      } catch(e){if(!controller.signal.aborted)setStatus(e instanceof Error?e.message:'证券搜索失败');}
+    },400);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[market,term,allowed]);
+  const companies=new Map<string,string>();
+  const assets=[
+    ...state.watchlist.map(id=>({id,name:instrumentName(id),metric:'close',group:''})),
+    ...visibleAssets(catalog,user),
+    ...(lookup?indexed:[]),
+    ...remote.map(item=>({id:item.instrument_id,name:item.name,metric:'close',group:''})),
+  ];
+  for(const asset of assets){
+    const security=filingSecurity(asset);
+    if(security?.market!==market) continue;
+    const name=asset.name || asset.id;
+    const watched=state.watchlist.includes(asset.id);
+    if(!term && !watched) continue;
+    if(term && !name.toUpperCase().includes(term) && !security.symbol.includes(term) &&
+        !remote.some(item=>item.instrument_id===asset.id)) continue;
+    if(companies.has(security.symbol) && name===asset.id) continue;
+    companies.set(security.symbol,(watched?'自选 · ':'')+(name===asset.id ? asset.id.split(':')[1] || name : name));
+  }
+  if(!companies.size && !status && (!term || new RegExp('^'+markets[market].pattern+'$').test(term))) return null;
+  return <div className="comparison-tools" aria-label="匹配的上市公司">
+    {Array.from(companies).slice(0,8).map(([code,name])=><Button key={code} onClick={()=>choose(code)}>{name} · {marketNames[market]} {code}</Button>)}
+    {status && <small role="status">{status}</small>}
+    {lookup && isError && <RetryNotice message="证券目录暂时无法加载" onRetry={()=>void refetch()}/>}
+    {lookup && isLoading && <small role="status">正在搜索证券…</small>}
+    {!companies.size && !allowed && !isLoading && <>
+      <small>未匹配到公司，请输入证券代码</small>
+      {!user && <LoginButton beforeOpen={()=>history.replaceState({...history.state,filingSearch:{symbol,market}},'')}>登录搜索更多公司</LoginButton>}
+    </>}
+  </div>;
+}
+
 export function FinancialReports({security, onFilings}: LinkedReports) {
-  const [market, setMarket] = useState<Market>(security?.market ?? 'CN');
-  const [symbol, setSymbol] = useState(security?.symbol ?? '');
+  const pending=history.state?.filingSearch;
+  const [market, setMarket] = useState<Market>(security?.market ?? pending?.market ?? 'CN');
+  useEffect(()=>{
+    if(pending) history.replaceState({...history.state,filingSearch:undefined},'');
+  },[]);
+  const [symbol, setSymbol] = useState<string>(security?.symbol ?? pending?.symbol ?? '');
   const yearNow = new Date().getFullYear();
   const [year, setYear] = useState(String(yearNow));
   const [query, setQuery] = useState<Query|undefined>(security ? {...security,year} : undefined);
@@ -51,12 +118,12 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
       }
     }}>
       <Field label="证券市场"><NativeSelect disabled={!!security} value={market} onChange={e => {
-        setMarket(e.target.value as Market); setSymbol('');
+        setMarket(e.target.value as Market); setSymbol(''); setQuery(undefined);setView('archive');
       }}>{Object.entries(marketNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</NativeSelect></Field>
-      <Field label="证券代码"><Input type="text" readOnly={!!security} value={symbol} autoComplete="off" spellCheck={false}
-        inputMode={market === 'US' ? 'text' : 'numeric'} onChange={e => setSymbol(e.target.value.trim())}
-        required maxLength={12} pattern={markets[market].pattern} placeholder={'证券代码，如 ' + markets[market].example}/></Field>
-      <Field label="披露年份" hint="按原件发布年份查询，例如上年度的完整年报通常于次年披露。">
+      <Field label={security?"证券代码":"公司名称或代码"}><Input type="text" readOnly={!!security} value={symbol} autoComplete="off" spellCheck={false}
+        inputMode="text" onChange={e => setSymbol(e.target.value)}
+        required maxLength={64} title="请选择匹配的公司或输入正确的证券代码" pattern={markets[market].pattern} placeholder={'名称或代码，如 ' + markets[market].example}/></Field>
+      <Field label="披露年" hint="按原件发布年份查询，例如上年度的完整年报通常于次年披露。">
         <Input type="number" min="1990" max={yearNow} required value={year} onChange={e => setYear(e.target.value)}/>
       </Field>
       <Button type="submit" icon="search" variant="primary">查询财报</Button>
@@ -64,6 +131,7 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
         <Icon name="globe" size={14}/>{markets[market].source}<Icon name="external" size={12}/>
       </a>
     </form>
+    {!security && <CompanySearch market={market} symbol={symbol} choose={setSymbol}/>}
     {query && <FilingWorkspace onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/>}
   </div>;
 }

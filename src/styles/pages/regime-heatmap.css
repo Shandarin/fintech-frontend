@@ -47,3 +47,10 @@
   .heat-scroll { margin:0 5px; }
   .heat-toolbar { font-size:11px; }
 }
+
+@media(max-width:600px) {
+  .heat-scroll { container-type:inline-size; scroll-snap-type:x proximity; }
+  .regime-heatmap th:first-child { min-width:88px; max-width:88px; white-space:normal; }
+  .regime-heatmap td { min-width:calc((100cqw - 102px) / 5); scroll-snap-align:end; }
+  .regime-heatmap button { padding:0 1px; white-space:normal; }
+}

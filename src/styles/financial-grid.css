@@ -15,3 +15,14 @@
 }
 
 .financial-grid td button { max-height:30px; }
+
+.watch-assets .financial-grid .screen-results { font-size:12px; min-width:0; font-variant-numeric:tabular-nums; }
+.watch-assets .financial-grid .screen-results :is(td,th) { padding-inline:4px; }
+.watch-assets .financial-grid tr:not([aria-hidden]) > :first-child:has(input) { width:auto; min-width:0; text-align:left; }
+.watch-assets .financial-grid tr > :first-child:has(input) + * { position:static; }
+.watch-assets .watch-asset a { white-space:normal; overflow-wrap:anywhere; min-width:65px; }
+.watch-assets .watch-asset input { width:16px; height:16px; flex:none; }
+.watch-assets .realtime-table { min-width:0; font-size:12px; }
+.watch-assets .realtime-table th:first-child { width:32%; }
+.watch-assets .realtime-table :is(th,td) { padding:5px 2px; overflow-wrap:anywhere; }
+.watch-assets .realtime-table .realtime-row-error { white-space:normal; }

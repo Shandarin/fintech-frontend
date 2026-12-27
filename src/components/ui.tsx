@@ -123,3 +123,11 @@ export function SearchBox({ value, onChange, placeholder = '搜索…', inputRef
 export function ProgressBar({ value, color = 'var(--accent)' }: { value: number; color?: string }) {
   return <div className="progress"><span style={{ width: Math.max(0, Math.min(100, value)) + '%', background: color }}/></div>;
 }
+
+export function CopyButton({value,label}:{value:string;label:string}) {
+  const [feedback,setFeedback]=useState('');
+  return <Button variant="ghost" icon="copy" onClick={async()=>{
+    try { await navigator.clipboard.writeText(value); setFeedback('已复制'); }
+    catch { setFeedback('请手动复制'); }
+  }}>{feedback || label}</Button>;
+}

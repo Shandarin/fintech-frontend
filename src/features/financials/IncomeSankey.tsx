@@ -44,6 +44,8 @@ export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:Re
   const revenue = Number(period.facts.revenue.value);
   const display = (n: number) => n !== 0 && Math.abs(n / scale) < 0.005
     ? n > 0 ? '<0.01' : '>−0.01' : format.format(n / scale);
+  const compact=layout.nodes.every(node=>node.depth!<=1) && revenue>0;
+  const maxRatio=revenue>0?Math.max(1,...layout.nodes.map(item=>Math.abs(item.amount)/revenue)):1;
   const focus = hover || pinned;
   const selectedLink = layout.links.find(l => 'link/' + l.index === focus);
   const source = selectedLink?.source as Node | undefined;
@@ -58,14 +60,14 @@ export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:Re
   const select = (id: string) => setPinned(current => current === id ? '' : id);
   const path = sankeyLinkHorizontal<FlowNode, LinkValue>();
   const activeNodes = selectedLink ? [source!.id, target!.id] : [focus];
-  return <Card className="income-sankey" title="利润表桑基图" subtitle="带宽按同一报告期、同一币种的金额等比绘制。点击节点或流带可查看出处；标为差额的项目由相邻科目对账得出。"
+  return <Card className="income-sankey" title={compact?"收入构成":"利润表桑基图"} subtitle={compact?"选择科目核对金额和原件。":"带宽按同一报告期、同一币种的金额等比绘制。点击节点或流带可查看出处；标为差额的项目由相邻科目对账得出。"}
     action={<span className="sankey-period">{period.filing.symbol} · {basisNames[period.basis]} · {period.end_date}</span>}>
     <div className="sankey-caption"><span>单位 · {unit}
       {['revenue', ...Object.keys(margins)].filter(key => period.facts[key] && Number(period.facts[key].value) === 0).map(key =>
-        <span key={key}> · {metricNames[key]} 0</span>)}</span><div className="sankey-legend">
+        <span key={key}> · {metricNames[key]} 0</span>)}</span>{!compact && <div className="sankey-legend">
       <span className="flow-revenue">收入</span><span className="flow-profit">利润与收益</span><span className="flow-cost">支出与亏损</span>
-    </div></div>
-    <div className="sankey-scroll" tabIndex={0} role="region" aria-label="利润表桑基图，可横向滚动" onKeyDown={e => {
+    </div>}</div>
+    {!compact && <div className="sankey-scroll" tabIndex={0} role="region" aria-label="利润表桑基图，可横向滚动" onKeyDown={e => {
       if (e.key === 'Escape') { setPinned(''); setHover(''); }
     }}>
       <svg viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ minWidth: layout.width * 0.86 }}
@@ -105,6 +107,15 @@ export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:Re
           </g>;
         })}
       </svg>
+    </div>}
+    <div className="flow-values" aria-label="利润表金额与营收占比">
+      {layout.nodes.map(n=><button key={n.id} type="button" onClick={()=>select(n.id)}
+        aria-pressed={detail.id===n.id && !selectedLink} title={n.note}>
+        <span>{n.label}</span>
+        {revenue<=0 && <span/>}
+        {revenue>0 && <meter aria-label={n.label+'占营收绝对比例'} min={0} max={maxRatio} value={Math.abs(n.amount)/revenue}/>}
+        <b>{display(n.amount)}</b><span>{revenue>0 ? pct(n.amount/revenue):'—'}</span>
+      </button>)}
     </div>
     <div className="sankey-detail" aria-live="polite" aria-atomic="true">
       <div><strong>{source && target ? source.label + ' → ' + target.label : detail.label}</strong>

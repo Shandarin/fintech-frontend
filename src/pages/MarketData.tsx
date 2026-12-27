@@ -8,14 +8,11 @@ import { FinancialReports } from '../features/financials/FinancialReports';
 
 import { DATA_PAGES } from '../config/navigation';
 
-const sections = [
-  { id: 'history', label: '行情' },
-  { id: 'calendar', label: '经济日历' },
-];
 const quotes = [
   { id: 'history', label: '历史行情' },
-  { id: 'macro', label: '指标数据' },
-  { id: 'sources', label: '数据来源' },
+  { id: 'macro', label: '宏观指标' },
+  { id: 'calendar', label: '经济日历' },
+  { id: 'sources', label: '指标来源' },
 ];
 
 function selectedSection() {
@@ -40,21 +37,16 @@ export default function MarketData(): React.ReactElement {
   }
 
   const standalone = DATA_PAGES.find(page => page.tab === tab);
-  const section = tab === 'calendar' ? 'calendar' : 'history';
   const quote = quotes.find(item => item.id === tab) ?? quotes[0];
   return <div className="market-page">
     <header className="market-workspace-head">
-      <PageHead title={standalone?.title ?? '宏观数据'} />
-      {!standalone && <Tabs items={sections} value={section} onChange={changeSection} />}
+      <PageHead title={standalone?.title ?? '行情'} />
+      {!standalone && <Tabs items={quotes} value={quote.id} onChange={changeSection} />}
     </header>
     <div className="market-section">
       {standalone ? (tab === 'news' ? <Documents /> : <FinancialReports />)
-        : section === 'calendar' ? <div role="tabpanel" aria-label="经济日历"><EconomicCalendar /></div>
-        : <div role="tabpanel" aria-label="行情">
-          <Tabs items={quotes} value={quote.id} onChange={changeSection} />
-          <div role="tabpanel" aria-label={quote.label}>
-            {quote.id === 'history' ? <HistoricalQuotes /> : <Indicators view={quote.id === 'sources' ? 'sources' : 'series'} />}
-          </div>
+        : <div role="tabpanel" aria-label={quote.label}>
+          {quote.id === 'calendar' ? <EconomicCalendar /> : quote.id === 'history' ? <HistoricalQuotes /> : <Indicators view={quote.id === 'sources' ? 'sources' : 'series'} />}
         </div>}
     </div>
   </div>;

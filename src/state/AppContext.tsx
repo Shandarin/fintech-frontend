@@ -2,7 +2,7 @@ import { account, subscribeIdentity, type Account } from '../services/identity';
 import React, { useSyncExternalStore, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Asset, PersistedState, Route, StreamEvent } from '../types';
 import { initialState } from './defaultState';
-import { ROUTES } from '../config/navigation';
+import { monitoringAlias, ROUTES } from '../config/navigation';
 import { readState, writeState } from '../lib/storage';
 
 type Toast = { id: string; message: string; tone: 'success' | 'error' | 'info' };
@@ -19,6 +19,8 @@ interface Store {
 }
 const Context = createContext<Store | null>(null);
 const routeFromHash = (): Route => {
+  const canonical=monitoringAlias(location.hash);
+  if(canonical) history.replaceState(history.state,'',canonical);
   const value = location.hash.replace(/^#\/?/, '').split('?')[0];
   return ROUTES.includes(value as Route) ? value as Route : 'overview';
 };
@@ -56,8 +58,23 @@ function UserState({user,children}:{user:Account|null;children:React.ReactNode})
     document.body.classList.toggle('compact-density', state.prefs.compact);
   }, [state, notify,user?.username]);
   useEffect(() => {
-    const fn = () => { setRoute(routeFromHash()); window.scrollTo(0, 0); };
-    window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn);
+    let observer:ResizeObserver|undefined;
+    let timeout:ReturnType<typeof setTimeout>;
+    function stop(){observer?.disconnect();clearTimeout(timeout);}
+    const fn = () => {
+      stop();
+      setRoute(routeFromHash());
+      const top=history.state?.searchReturn;
+      if(!top){window.scrollTo(0,0);return;}
+      history.replaceState({...history.state,searchReturn:undefined},'');
+      observer=new ResizeObserver(()=>{
+        window.scrollTo(0,top);
+        if(window.scrollY>=top-1)stop();
+      });
+      observer.observe(document.body);
+      timeout=setTimeout(stop,2000);
+    };
+    window.addEventListener('hashchange', fn); return () => {stop();window.removeEventListener('hashchange', fn);};
   }, []);
   const navigate = useCallback((next: Route) => { location.hash = `/${next}`; setRoute(next); window.scrollTo(0, 0); }, []);
   const update = useCallback((fn: (s: PersistedState) => PersistedState, _action?: string, permission: 'write' | 'admin' | 'self' = 'self') => {

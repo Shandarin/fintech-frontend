@@ -20,11 +20,12 @@ export default function StockHeatmap() {
   return <>
     <PageHead title="股票热力图"/>
     <Card title="市场分布" action={<Button onClick={() => retry(n => n + 1)}>重新加载</Button>}>
+      <div className="heatmap-legend">
+        <span>TradingView 配色</span><strong>绿涨 ↑</strong><strong>红跌 ↓</strong>
+        <a href="https://www.tradingview.com/heatmap/stock/" target="_blank" rel="noopener nofollow noreferrer">打开大图 ↗</a>
+      </div>
       <iframe key={attempt} className="stock-heatmap" title="按行业分组的股票涨跌热力图"
         src={source} allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>
-      <a href="https://www.tradingview.com/heatmap/stock/" target="_blank" rel="noopener nofollow noreferrer">
-        在 TradingView 查看股票热力图 ↗
-      </a>
     </Card>
   </>;
 }

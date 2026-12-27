@@ -206,9 +206,18 @@
 }
 
 .guest-market { font-size:12px; font-variant-numeric:tabular-nums; }
-.guest-market a { display:flex; align-items:center; gap:10px; padding:0 10px; height:37px; border-bottom:1px solid var(--border); }
+.guest-market div,.guest-market a { display:flex; align-items:center; gap:4px; padding:0 10px; height:37px; border-bottom:1px solid var(--border); }
 .guest-market a:hover { background:var(--surface-soft); }
 .guest-market span { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.guest-market time { color:var(--muted); font-size:11px; }
+.guest-market div { height:25px; color:var(--muted); }
+.guest-market time { display:block; color:var(--muted); font-size:11px; }
 .guest-market strong,.guest-market b { min-width:62px; text-align:right; }
-@container (max-width:310px) { .guest-market time { display:none; } }
+@container (max-width:310px) { .guest-market :is(strong,b) { min-width:52px; font-size:11px; } }
+
+.guest-market a { color:var(--ink); }
+.guest-market a:hover span { color:var(--accent); }
+
+.board-save-hint { display:block; margin-bottom:10px; color:var(--muted); }
+.dashboard-picker + details summary { padding:12px 0; cursor:pointer; }
+.dashboard-picker-item:disabled { grid-column:1/-1; }
+.dashboard-picker-item:disabled small { display:block; }

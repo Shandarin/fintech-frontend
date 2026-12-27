@@ -5,11 +5,12 @@ import { Table } from '../components/ui/table';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Info, Stat } from '../components/ui';
 import { TimeChart } from '../components/charts';
+import { ModelFeatures } from '../features/replay/EvidencePanel';
 import { evidenceLink } from '../features/replay/evidence';
 import { read } from '../services/replay';
 import { STATIC_MODELS, loadStaticModel } from '../services/modelOutput';
 import { watchReplay } from '../services/replayStream';
-import { regimeName, regimeProbability, regimeExplanation, riskWatchStatus, modelFrom, sessionFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
+import { modelLabel, regimeName, regimeProbability, regimeExplanation, riskWatchStatus, modelFrom, sessionFrom, isPercentFeature, offlineOnly, preferredModel, featureTitle, statusTitle, type Session, type Model, type Snapshot } from '../features/replay/model';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { percent } from '../lib/format';
@@ -111,6 +112,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     setDate(day);
     quoteHeader.current?.scrollIntoView?.({block: 'center'});
   }
+  const [creating,setCreating]=useState(false);
+  const [filter,setFilter]=useState('');
   const [featureKey, setFeatureKey] = useState('momentum_20d');
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const selection = useRef({ modelId, id }); selection.current = { modelId, id };
@@ -271,7 +274,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       setSessions(old => [item, ...old.filter(existing => existing.session_id !== item.session_id)]);
       if (selection.current.modelId === requestedModel) {
         clearReplayLink(); saveStored(modelKey, requestedModel);
-        setId(item.session_id); setDate('');
+        setId(item.session_id); setDate(''); setCreating(false);
       }
     } catch (cause) { if (!controller.signal.aborted) setActionError(cause instanceof Error ? cause.message : '回放启动失败'); }
     finally { createRequest.current = undefined; if (!controller.signal.aborted) setBusy(false); }
@@ -281,29 +284,32 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
 
   return <div className="research-page">
     {(catalogLoaded || error) && <div className="research-controls">
-      <div className="research-controls-fields">
-        <Field label="研究标的"><NativeSelect value={modelId} disabled={busy} onChange={event => {
+      <div className={'research-controls-fields'+(!isReplay && !isResearch?' model-selector':'')}>
+        <Field label="研究标的" hint={model ? model.model_id+(session?' · '+session.session_id+' · '+statusTitle(session.status):'') : undefined}><NativeSelect value={modelId} disabled={busy} onChange={event => {
           const next = event.target.value;
           clearReplayLink();
           if (models.some(item => item.model_id === next)) saveStored(modelKey, next);
-          setModelId(next); setId(''); setRange({}); setDate(''); setActionError('');
+          setCreating(false); setModelId(next); setId(''); setRange({}); setDate(''); setActionError('');
         }}>
           {!modelId && <option value="" disabled>{link.asset ? link.asset + '暂无在线模型' : '选择研究标的'}</option>}
-          {models.map(item => <option key={item.model_id} value={item.model_id}>{item.asset_id}{models.filter(other => other.asset_id === item.asset_id).length > 1 ? ` · ${item.training_end ? item.training_end + ' · ' : ''}${item.model_id.slice(-8)}` : ''}</option>)}
+          {models.map(item => <option key={item.model_id} value={item.model_id}>{modelLabel(item,models)}</option>)}
           {archives.map(item => <option key={item.model_id} value={item.model_id}>{item.asset_id}（静态存档）</option>)}
         </NativeSelect></Field>
         {(isReplay || isResearch) && relevantSessions.length > 0 && <Field label="回放记录"><NativeSelect value={id} disabled={busy} onChange={event => { clearReplayLink(); saveStored(modelKey, modelId); setId(event.target.value); setRange({}); setDate(''); setActionError(''); }}>
-          {relevantSessions.map(item => <option key={item.session_id} value={item.session_id}>{item.start_date} — {item.end_date} · {statusTitle(item.status)}{relevantSessions.some(other => other.session_id !== item.session_id && other.start_date === item.start_date && other.end_date === item.end_date && other.status === item.status) ? ' · ' + item.session_id.slice(-8) : ''}</option>)}
+          {relevantSessions.map((item,index) => <option key={item.session_id} value={item.session_id}>
+            {item.start_date.slice(2)} 至 {item.end_date.slice(2)}{relevantSessions.some(other => other.session_id !== item.session_id && other.start_date === item.start_date && other.end_date === item.end_date) ? ' · '+(index+1) : ''}
+          </option>)}
         </NativeSelect></Field>}
-        {(isReplay || isResearch) && <><Field label="开始日期"><Input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
-          <Field label="结束日期"><Input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></>}
-        {isReplay && !isStatic && <Field label="回放速率" hint="每秒发送观测数的上限，实际速度还受计算和落库影响。">
+        {isReplay && !isStatic && <Button disabled={busy} aria-expanded={creating} onClick={()=>{setCreating(!creating);setRange({});setActionError('');}}>{creating?'取消新建':'新建回放'}</Button>}
+        {(isResearch || (isReplay && (creating || isStatic))) && <div className="replay-range"><Field label="开始日期"><Input type="date" value={from} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, from: event.target.value })); setDate(''); }}/></Field>
+          <Field label="结束日期"><Input type="date" value={to} min={model?.replay_start} max={model?.replay_end} disabled={busy} onChange={event => { setRange(current => ({ ...current, to: event.target.value })); setDate(''); }}/></Field></div>}
+        {isReplay && creating && !isStatic && <Field label="回放速率" hint="每秒发送观测数的上限，实际速度还受计算和落库影响。">
           <NativeSelect value={rate} disabled={busy} onChange={event => setRate(Number(event.target.value))}>
             {[1, 5, 20, 100, 500, 1000, 5000, 20000, 200000].map(n => <option key={n} value={n}>{n} 条/秒</option>)}
           </NativeSelect>
         </Field>}
       </div>
-      {isReplay && !isStatic && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
+      {isReplay && creating && !isStatic && <Button variant="primary" icon="play" busy={busy} disabled={!model || !ready || running || invalidRange}
         title={!ready ? '回放服务尚未就绪' : running ? '已有回放任务正在执行' : undefined} onClick={() => { void create(); }}>启动回放</Button>}
       {isStatic && <Badge tone="amber">{staticBusy ? '读取存档中' : '静态存档'}</Badge>}
     </div>}
@@ -317,7 +323,6 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       {isFiniteNumber(session.result_count) && isFiniteNumber(session.expected_results) && <span>已回放 <strong>{session.result_count} / {session.expected_results}</strong> 个交易日</span>}
       {isFiniteNumber(session.warmup_count) && isFiniteNumber(session.warmup_required) && session.warmup_count < session.warmup_required && <span>预热 {session.warmup_count} / {session.warmup_required}</span>}
       {session.error && <span className="negative">{session.error}</span>}
-      <Info label="回放记录详情"><span>{session.session_id} · {session.status}</span></Info>
     </div>}
 
     {isReplay && selected && <>
@@ -340,6 +345,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
       </div>
       <RiskHistory session={session} rows={rows} selected={selected} onSelect={inspectObservation}/>
       <RallyHistory session={session} rows={rows} onSelect={inspectObservation}/>
+      <details><summary>状态变化、当日特征与区间表现</summary>
       <div className="two-col research-columns">
         {changes.length > 0 && <Card title="状态变化"><div className="table-scroll"><Table className="data-table"><thead><tr><th>起始日期</th><th>市场状态</th></tr></thead><tbody>{changes.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td><span className="research-state-label"><i style={{ background: stateColors[row.state_id % stateColors.length] }}/>{regimeName(row.state_name)}</span></td></tr>)}</tbody></Table></div></Card>}
         {dayFeatures && Object.values(dayFeatures).some(isFiniteNumber) && <Card title="当日特征" action={<Info label="特征数值口径">后端返回的特征原值，未在浏览器重新估计。</Info>}>
@@ -352,17 +358,30 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           <tbody>{states.map(([stateId, name]) => { const group = rows.filter(row => row.state_id === stateId); return <tr key={stateId}><td><span className="research-state-label"><i style={{ background: stateColors[stateId % stateColors.length] }}/>{name}</span></td><td className="numeric">{group.length}</td>{profileKeys.map(key => { const values = group.map(row => featureMap.get(row.business_date)?.[key]).filter(isFiniteNumber); return <td key={key} className="numeric">{values.length === group.length ? formatFeature(values.reduce((sum, value) => sum + value, 0) / values.length, key) : null}</td>; })}</tr>; })}</tbody>
         </Table></div>
       </Card>}
+      </details>
     </>}
 
     {isResearch && featureRows.length > 0 && featureKeys.length > 0 && <>
-      <div className="research-feature-nav" role="group" aria-label="研究特征">{featureKeys.map(key => <button key={key} type="button" className={key === selectedKey ? 'selected' : ''} aria-pressed={key === selectedKey} onClick={() => setFeatureKey(key)}>{featureTitle(key)}</button>)}</div>
+      <div className="research-feature-nav" role="group" aria-label="研究特征">{[...new Set([selectedKey,...profileKeys,...featureKeys])].slice(0,3).map(key => <button key={key} type="button" className={key === selectedKey ? 'selected' : ''} aria-pressed={key === selectedKey} onClick={() => setFeatureKey(key)}>{featureTitle(key)}</button>)}</div>
+      <details>
+        <summary>全部特征（{featureKeys.length}）</summary>
+        <Input type="search" aria-label="搜索特征" placeholder="搜索名称或原始字段" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        <div className="research-feature-nav">{featureKeys.filter(key=>(key+featureTitle(key)).toLowerCase().includes(filter.trim().toLowerCase())).map(key=>
+          <button key={key} type="button" aria-pressed={key===selectedKey} onClick={e=>{setFeatureKey(key);e.currentTarget.closest('details')!.open=false;}}>{featureTitle(key)}</button>)}</div>
+      </details>
       {featureValues.length > 0 && <>
         <div className="stats-grid research-stat-grid">
           <Stat label="最新数值" value={formatFeature(featureValues.at(-1)!)} detail={featureSeries.at(-1)?.business_date}/>
+          {featureValues.length>1 && <Stat label={knownPercent?'区间变化（百分点）':'区间变化'} value={((featureValues.at(-1)!-featureValues[0])*(knownPercent?100:1)).toLocaleString('zh-CN',{maximumFractionDigits:6})}/>}
+        </div>
+        <details><summary>统计与来源</summary>
+          <p className="muted">{model?.asset_id} · {model?.model_id} · {selectedKey}</p>
+          <div className="stats-grid research-stat-grid">
           <Stat label="区间均值" value={formatFeature(featureValues.reduce((sum, value) => sum + value, 0) / featureValues.length)}/>
           <Stat label="区间最高" value={formatFeature(featureValues.reduce((maximum, value) => Math.max(maximum, value)))}/>
           <Stat label="区间最低" value={formatFeature(featureValues.reduce((minimum, value) => Math.min(minimum, value)))}/>
         </div>
+        </details>
         <Card title={featureTitle(selectedKey)} className="research-history-card" action={<div className="row-actions"><div className="research-view-switch" role="group" aria-label="特征展示方式"><button type="button" aria-pressed={view === 'chart'} className={view === 'chart' ? 'selected' : ''} onClick={() => setView('chart')}>走势</button><button type="button" aria-pressed={view === 'table'} className={view === 'table' ? 'selected' : ''} onClick={() => setView('table')}>明细</button></div><Button icon="download" variant="ghost" onClick={() => downloadCsv('市场研究-特征.csv', ['日期', '标的', '特征', '原始数值'], featureSeries.map(row => [row.business_date, model?.asset_id || '', featureTitle(selectedKey), row.features[selectedKey]]))}>导出</Button></div>}>
           {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><Table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{regimeName(rows.find(state => state.business_date === row.business_date)?.state_name)}</td></tr>)}</tbody></Table></div>}
         </Card>
@@ -370,11 +389,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     </>}
 
     {!isReplay && !isResearch && model && <Card title={model.asset_id} className="research-model-card">
-      {(model.training_end || (model.replay_start && model.replay_end) || model.feature_version) && <dl className="key-values">{model.training_end && <div><dt>训练截止</dt><dd>{model.training_end}</dd></div>}{model.replay_start && model.replay_end && <div><dt>可回放区间</dt><dd>{model.replay_start} — {model.replay_end}</dd></div>}{model.feature_version && <div><dt>特征版本</dt><dd>{model.feature_version}</dd></div>}</dl>}
-      {model.feature_names.length > 0 && <div className="research-model-features"><h4>模型特征</h4><div>{[...new Set(model.feature_names)].map(key => {
-          const count = model.feature_names.filter(name => name === key).length;
-          return <Badge key={key}>{featureTitle(key)}{count > 1 && ' × ' + count}</Badge>;
-        })}</div></div>}
+      {(model.training_end || (model.replay_start && model.replay_end) || model.feature_version) && <dl className="key-values">{model.training_end && <div><dt>{model.training_start?'训练区间':'训练截止'}</dt><dd>{model.training_start && model.training_start+' 至 '}{model.training_end}</dd></div>}{model.replay_start && model.replay_end && <div><dt>可回放区间</dt><dd>{model.replay_start} — {model.replay_end}</dd></div>}{model.feature_version && <div><dt>特征版本</dt><dd>{model.feature_version}</dd></div>}</dl>}
+      {!!model.feature_names.length && <ModelFeatures model={model} session={isStatic?undefined:session}/>}
       <details className="research-model-details"><summary>模型标识</summary><code>{model.model_id}</code></details>
     </Card>}
   </div>;

@@ -43,3 +43,14 @@
   .playback-bar input[type="range"] { order: -1; flex-basis: 100%; }
   .replay-main-card, .research-history-card, .research-controls-fields { min-width: 0; }
 }
+
+.replay-range { display:flex; flex-wrap:wrap; gap:8px; grid-column:1/-1; }
+.replay-range .field { flex:1 1 130px; min-width:0; }
+.research-page details > summary, .heat-column summary { cursor:pointer; padding:5px 0; }
+.research-page .research-stat-grid { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+@media(max-width:480px){
+  .research-controls-fields > .field select { padding-left:6px; font-size:12px; }
+}
+
+.research-controls .model-selector > .field:first-child { grid-column:1/-1; }
+.research-controls .model-selector [data-slot=native-select-wrapper] { width:100%; }

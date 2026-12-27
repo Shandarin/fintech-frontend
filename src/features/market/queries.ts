@@ -14,16 +14,16 @@ export function useCatalog(enabled=true){
 }
 
 // Search can skip individual malformed entries. The full catalog validates every row.
-function searchIds(rows:AssetRow[]){
+function searchCatalog(rows:AssetRow[]){
   return rows.flatMap(row=>{
     try {
       const asset=assetFromApi(row);
-      return asset?[asset.id]:[];
+      return asset?[asset]:[];
     } catch { return []; }
   });
 }
 export function useSearchAssets(){
-  return useQuery({...catalogOptions,select:searchIds});
+  return useQuery({...catalogOptions,select:searchCatalog});
 }
 
 export function historyOptions(id:string,metric:string){
@@ -46,5 +46,16 @@ export function useComparison(ids:string[]){
       items:results.flatMap((r,i)=>r.data?[{id:ids[i],rows:r.data}]:[]),
       retry:()=>results.forEach(r=>{if(r.isError) void r.refetch();}),
     })
+  });
+}
+
+export function useNewsCodes(enabled=true){
+  return useQuery({
+    queryKey:['market','news','securities'],enabled,staleTime:5*60_000,
+    queryFn:async({signal})=>{
+      const rows=await pages<{code:string}>('market-api/v1/news/securities',signal,{dataset:'main'});
+      if(rows.some(row=>typeof row?.code!=='string')) throw new Error('证券目录暂时无法加载');
+      return [...new Set(rows.map(row=>row.code).filter(Boolean))];
+    }
   });
 }

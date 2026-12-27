@@ -44,7 +44,7 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
   assert.equal(saved.schema,2);assert(!saved.users && !saved.alerts && !saved.sessionUserId);
  });
  await check('All routes render with empty API results',async()=>{
-  for (const [route,title] of [['data','宏观数据'],['features','市场研究'],['regimes','市场回放'],['quality','数据管理'],['lineage','数据溯源'],['api','API 访问'],['settings','显示设置'],['alerts','预警'],['system','服务状态']]) {
+  for (const [route,title] of [['data','行情'],['features','市场研究'],['regimes','市场回放'],['quality','数据管理'],['lineage','数据溯源'],['api','API 访问'],['settings','显示设置'],['alerts','监控中心'],['system','服务状态']]) {
    await go(route);assert.equal(doc.querySelector('h1')?.textContent,title,route);
    assert.equal(doc.querySelectorAll('tbody tr,.highcharts-container,.stat-card,.replay-main-card').length,0,route);
   }
@@ -52,7 +52,7 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
  await check('Only backed tools appear in primary navigation',async()=>{
   byText('button','工具').click();await wait();
   const links=[...doc.querySelectorAll('#tools-navigation a[role="menuitem"]')].map(el=>el.textContent.trim());
-  assert.deepEqual(links,['监控中心','数据管理','数据溯源','API 访问','显示设置']);
+  assert.deepEqual(links,['监控中心','数据管理','数据溯源','服务状态','API 访问','显示设置']);
  });
  await check('Search keyboard shortcut and deep-link navigation',async()=>{
   w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));await wait();
@@ -63,8 +63,8 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
  });
  await check('Arrow-key tabs update selected tab and URL',async()=>{
   await go('data?tab=history');const tab=byText('[role="tab"]','历史行情');tab.focus();tab.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));await wait();
-  assert.equal(doc.activeElement?.textContent,'指标数据');assert(w.location.hash.includes('tab=macro'));
-  for(const label of ['数据来源','经济日历','行情']){byText('[role="tab"]',label).click();await wait();assert.equal(doc.querySelectorAll('tbody tr,.highcharts-container').length,0);}
+  assert.equal(doc.activeElement?.textContent,'宏观指标');assert(w.location.hash.includes('tab=macro'));
+  for(const label of ['指标来源','经济日历','历史行情']){byText('[role="tab"]',label).click();await wait();assert.equal(doc.querySelectorAll('tbody tr,.highcharts-container').length,0);}
  });
  await check('Display preferences save actual changes and survive remount',async()=>{
   await go('settings');const color=[...doc.querySelectorAll('button')].find(el=>el.textContent.includes('绿涨红跌'));color.click();doc.querySelector('[role="switch"]').click();await wait();
@@ -82,7 +82,7 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
   info.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait();assert(!doc.querySelector('[role="tooltip"]'));
  });
  await check('Destructive API request cannot run before confirmation',async()=>{
-  await go('api');setValue(doc.querySelector('select'),'DELETE');await wait();const before=requests.filter(r=>r.method!=='GET').length;
+  await go('api');byText('summary','高级选项').click();await wait();setValue(doc.querySelector('select'),'DELETE');await wait();const before=requests.filter(r=>r.method!=='GET').length;
   byText('button','发送请求').click();await wait();assert(doc.querySelector('[role="dialog"]').textContent.includes('可能无法撤销'));assert.equal(requests.filter(r=>r.method!=='GET').length,before);
   byText('[role="dialog"] button','取消').click();await wait();assert.equal(requests.filter(r=>r.method!=='GET').length,before);
  });
@@ -113,7 +113,7 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
   const toggle=doc.querySelector('[aria-controls="mobile-navigation"]');toggle.click();await wait();assert(doc.querySelector('#mobile-navigation'));
   assert.equal(byText('#mobile-navigation a','资讯研报')?.getAttribute('href'),'#/data?tab=news');
   assert.equal(byText('#mobile-navigation a','财报分析')?.getAttribute('href'),'#/data?tab=financials');
-  [...doc.querySelectorAll('#mobile-navigation a')].find(el=>el.textContent==='宏观数据').click();await wait();assert(!doc.querySelector('#mobile-navigation'));assert.equal(doc.querySelector('h1').textContent,'宏观数据');
+  [...doc.querySelectorAll('#mobile-navigation a')].find(el=>el.textContent==='资讯研报').click();await wait();assert(!doc.querySelector('#mobile-navigation'));assert.equal(doc.querySelector('h1').textContent,'资讯研报');
  });
  await check('Application has no runtime errors, demo imports or demo requests',async()=>{
   assert.equal(errors.length,0,JSON.stringify(errors));assert(requests.every(r=>!r.url.includes('dataset=demo')));assert(!html.includes('"src/data/mock.ts":'));

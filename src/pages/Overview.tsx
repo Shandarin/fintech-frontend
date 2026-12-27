@@ -201,27 +201,27 @@ export default function Overview(): React.ReactElement {
     return Boolean((showLatest && todayByAsset[asset]) || historyByAsset[asset]?.rows.length);
   };
   const cardVisible: Record<DashboardWidgetId, boolean> = {
-    monitoring:true, benchmarks: true, performance: chart.series.length > 0,
+    monitoring:!!user || !widgets.includes("realtime-watchlist") || !!state.watchlist.length, benchmarks: true, performance: chart.series.length > 0,
     'regime-a-share': regimeVisible('regime-a-share'), 'regime-bond': regimeVisible('regime-bond'),
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
-    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:!!user,
+    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:!!user?.permissions.includes('market:read'),
   };
   const visible = editing ? widgets : widgets.filter(id => cardVisible[id]);
   const defaults=DEFAULT_BENCHMARKS.filter(name=>quotes[name]?.length);
-  function guestList(monitor:boolean){
-    const entries=defaults.flatMap(name=>{
-      const rows=quotes[name], last=rows.at(-1)!, start=Number(rows.at(-6)?.value);
-      const change=monitor ? (start>0?Number(last.value)/start-1:null) : closeReturn(rows);
-      return monitor && change===null ? [] : [{name,last,change}];
-    });
-    if(monitor) entries.sort((a,b)=>Math.abs(b.change!)-Math.abs(a.change!));
-    if(!entries.length) return <p className="board-preview" role="status">{loadingDashboard?'正在加载行情…':'暂无可用收盘数据'}</p>;
-    return <div className="guest-market">{entries.map(({name,last,change})=>
-      <a key={name} href={'#/data?tab=history&asset='+encodeURIComponent(name)}>
-        <span>{name}</span><time>{last.business_date}</time>
-        {!monitor && <strong>{numberZh(last.value)}</strong>}
-        <b className={!change?'':change>0?'positive':'negative'}>{change===null?'—':signedPercent(change)}</b>
-      </a>)}</div>;
+  function guestList(){
+    if(!defaults.length) return <p className="board-preview" role="status">{loadingDashboard?'正在加载行情…':'暂无可用收盘数据'}</p>;
+    const percent=(value:number|null)=><b className={!value?'':value>0?'positive':'negative'}>{value===null?'—':signedPercent(value)}</b>;
+    return <div className="guest-market">
+      <div><span>指数 / 交易日</span><b>收盘</b><b>单日</b><b>近5日</b></div>
+      {defaults.map(name=>{
+        const rows=quotes[name], last=rows.at(-1)!, start=Number(rows.at(-6)?.value);
+        return <a key={name} href={'#/data?tab=history&asset='+encodeURIComponent(name)}>
+          <span>{name}<time>{last.business_date}</time></span>
+          <strong>{numberZh(last.value)}</strong>
+          {percent(closeReturn(rows))}{percent(start>0 && last.value!=null?Number(last.value)/start-1:null)}
+        </a>;
+      })}
+    </div>;
   }
   const frameProps = (id:DashboardWidgetId) => ({
     id,editing,position:widgets.indexOf(id),count:widgets.length,onRemove:removeWidget,onMove:grid.move
@@ -231,9 +231,9 @@ export default function Overview(): React.ReactElement {
           <p className="board-preview">{loadingDashboard?'正在加载…':'数据可用时显示此卡片'}</p>
         </DashboardWidget>;
         switch (id) {
-          case 'monitoring': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="监控动态" action={<small>默认监控 · 近5个交易日涨跌</small>}>{guestList(true)}</DashboardWidget>;
+          case 'monitoring': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="指数涨跌">{guestList()}</DashboardWidget>;
             return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
-          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="默认自选" action={<small>收盘价 · 单日涨跌</small>}>{guestList(false)}</DashboardWidget>;
+          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title={state.watchlist.length?'我的自选':'指数涨跌'} action={<a className="text-link" href="#/watchlist">管理自选</a>}>{state.watchlist.length?<SavedCloses ids={state.watchlist}/>:guestList()}</DashboardWidget>;
             return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={!!state.watchlist.length && <AddWatchlist market={market}/>}>
               {(market.watch.length>0 || !state.watchlist.length) && <RealtimeWatchlist market={market}/>}
               {!!savedCloses.length && <SavedCloses ids={savedCloses}/>}
@@ -344,27 +344,27 @@ export default function Overview(): React.ReactElement {
       <div className="head-actions">
         {!editing && <a className="text-link" href="#/regimes?tab=states">状态热力图</a>}
         {!editing && hasData && <Button icon="download" busy={exporting} disabled={loadingDashboard || exporting} onClick={exportReport}>导出快照</Button>}
-        <Button icon="plus" onClick={()=>{if(!editing)grid.start();grid.setPicker(true);}}>添加卡片</Button>
+        <IconButton icon="plus" label="添加卡片" onClick={()=>grid.setPicker(true)}/>
         {editing ? <>
           <Button disabled={!grid.canUndo} onClick={grid.undo}>撤销</Button>
           <Button onClick={grid.cancel}>取消</Button>
           <Button variant="primary" icon="check" onClick={grid.finish}>完成</Button>
-        </> : <Button icon="edit" onClick={grid.start}>编辑布局</Button>}
+        </> : <Button icon="edit" onClick={grid.start}>自定义</Button>}
       </div>
     </div>
     {editing && <section className="dashboard-editor" aria-label="管理看板卡片">
-      <span>拖动标题到边缘分屏，拖到中央合并标签</span>
+      <span>编辑中 · 点击完成保存布局</span>
       <Layouts widgets={grid.current} apply={grid.change}/>
       <button type="button" className="dashboard-reset" onClick={()=>setResetOpen(true)}>恢复默认布局</button>
     </section>}
-    {grid.picker && <WidgetPicker ids={widgets} close={()=>grid.setPicker(false)}
-      toggle={id=>widgets.includes(id)?removeWidget(id):grid.change(board(addDashboardWidget(widgets,id),grid.current.cells,grid.current.dock))}/>}
+    {grid.picker && <WidgetPicker editing={editing} ids={widgets} close={()=>grid.setPicker(false)}
+      toggle={id=>widgets.includes(id)?removeWidget(id):(editing?grid.change:grid.save)(board(addDashboardWidget(widgets,id),grid.current.cells,grid.current.dock))}/>}
     {loadingDashboard && <div className="load-track dashboard-load-track" role="status" aria-label="正在获取看板数据"><span/></div>}
     {errors.length > 0 && <div className="load-error" role="status"><Icon name="info" size={16}/><span>{todayErrors.length ? todayErrors.join('、') + '暂不可用' : hasData ? '部分数据暂时无法加载' : '数据暂时无法加载'}</span><Info label="查看未加载的数据">{Array.from(new Set(errors)).join('、')}</Info><Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)} busy={loadingDashboard}>重试</Button></div>}
     <div ref={grid.containerRef} className={'market-board'+(editing?' is-editing':'')} aria-label="我的市场看板">
       {grid.desktop && visible.length ? <React.Suspense fallback={<div role="status">正在加载看板…</div>}><DockBoard key={String(editing)+visible.join(',')} board={grid.current} visible={visible} editing={editing} change={grid.change} render={renderWidget}/></React.Suspense> : visible.map(renderWidget)}
     </div>
-    {!loadingDashboard && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={() => {if(!editing)grid.start();grid.setPicker(true);}}>管理卡片<Icon name="arrow" size={14}/></button></div>}
+    {!loadingDashboard && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={()=>grid.setPicker(true)}>管理卡片<Icon name="arrow" size={14}/></button></div>}
     {benchmarkEditor && <Modal title="编辑指数行情" onClose={() => setBenchmarkEditor(false)} footer={<Button variant="primary" onClick={() => setBenchmarkEditor(false)}>完成</Button>}>
       <Input aria-label="搜索指数" placeholder="搜索名称" value={query} onChange={event => setQuery(event.target.value)}/>
       {catalogLoading && <p role="status">正在加载…</p>}

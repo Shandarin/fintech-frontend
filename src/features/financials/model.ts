@@ -182,3 +182,9 @@ export function dupont(current: Period, periods: Period[]) {
   if (![assets, equity, income, revenue].every(Number.isFinite) || assets <= 0 || equity <= 0 || revenue <= 0) return;
   return { parent, roe: 100 * income / equity, margin: 100 * income / revenue, turnover: revenue / assets, leverage: assets / equity };
 }
+
+// Group the integer part only. Converting a source decimal to Number can discard digits.
+export function groupedAmount(value:string) {
+  return value.replace(/^([+-]?)(\d+)(?=\.|$)/,(_,sign,whole:string)=>
+    sign+whole.replace(/\B(?=(\d{3})+(?!\d))/g,','));
+}

@@ -225,3 +225,45 @@ test('replay isolates visible history and aligns missing feature days without fi
   assert.equal(days[1].prediction,undefined);
   assert.equal(days[2].prediction,rows[1]);
 });
+
+test('asset search preserves zeroes and ranks exact codes across markets before substrings',()=>{
+  const items = [{id:'000300扩展'}, {id:'沪深300',code:'000300.SH'}, {id:'other',name:'示例名称',code:'000300.SZ'}];
+  assert.deepEqual(assets.searchAssets(items,' 000300 '),[items[1],items[2],items[0]]);
+  for(const term of ['000300.sh','沪深300']) assert.deepEqual(assets.searchAssets(items,term),[items[1]]);
+  assert.deepEqual(assets.searchAssets(items,'示例名称'),[items[2]]);
+  assert.deepEqual(assets.searchAssets(items,' '),items);
+});
+
+test('news identifiers preserve exchange and do not resolve index codes as companies',()=>{
+  assert.equal(assets.newsCode('EQUITY:XSHE:000001'),'SZ000001');
+  assert.equal(assets.newsCode('INDEX:XSHG:000001'),'SH000001');
+  assert.equal(assets.newsCode('沪深300','000300.SH'),'SH000300');
+  assert.equal(assets.newsCode('黄金','AU.SHF'),undefined);
+  assert.equal(assets.newsEquity('SH000001'),undefined);
+  assert.equal(assets.newsEquity('SZ000001'),'EQUITY:XSHE:000001');
+  assert.equal(assets.newsEquity('SH600519'),'EQUITY:XSHG:600519');
+  assert.equal(assets.newsEquity('SH510300'),undefined);
+});
+
+test('issue groups keep severity and sources separate and retain unknown counts',()=>{
+  const issue={rule_id:'empty_body',severity:'warning',details:'{}'};
+  const issues=[{...issue,id:1,affected:0},{...issue,id:2,affected:3},{...issue,id:3,severity:'error'},{...issue,id:4},{...issue,id:5,affected:1}];
+  const groups=quality.groupIssues(issues,i=>i.id<4?'news':'crawl');
+  assert.deepEqual(groups.map(g=>g.items.map(i=>i.id)),[[1,2],[3],[4,5]]);
+  assert.deepEqual(groups.map(g=>g.affected),[3,undefined,undefined]);
+  assert.equal(quality.issueOrigin(issues[0]),undefined);
+  assert.deepEqual(quality.issueOrigin({...issue,details:'{"domain":"document","record_id":"doc-id"}'}),{domain:'document',recordId:'doc-id'});
+});
+
+test('old alert routes keep event identifiers without adding a second redirect',()=>{
+  assert.equal(nav.monitoringAlias('#/alerts'),'#/monitoring?tab=events');
+  assert.equal(nav.monitoringAlias('#/alerts?event=abc%2B123&tab=status'),'#/monitoring?event=abc%2B123&tab=status');
+  assert.equal(nav.monitoringAlias('#/monitoring?tab=events'),undefined);
+});
+
+test('model labels use training cutoff and only show a disambiguator for collisions',()=>{
+  const model={asset_id:'A',training_end:'2024-01-01',model_id:'old-version'};
+  const next={...model,model_id:'new-version'};
+  assert.equal(replay.modelLabel(model,[model]),'A · 2024-01-01');
+  assert.notEqual(replay.modelLabel(model,[model,next]),replay.modelLabel(next,[model,next]));
+});

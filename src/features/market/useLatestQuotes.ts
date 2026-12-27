@@ -5,10 +5,10 @@ import { isDate } from '../../lib/validation';
 import { normaliseQuoteRows, type Quote } from './quotes';
 import type { MarketAsset } from './assets';
 
-export function useLatestQuotes(assets: MarketAsset[]) {
+export function useLatestQuotes(assets: MarketAsset[], enabled=true) {
   const pairs=assets.map(a=>[a.id,a.metric]);
   const {data,refetch}=useQuery({
-    queryKey:['market','latest',pairs],
+    queryKey:['market','latest',pairs],enabled,
     staleTime:30_000,
     refetchInterval:assets.length && assets.length<=40?60_000:false,
     queryFn:async ({signal})=>{

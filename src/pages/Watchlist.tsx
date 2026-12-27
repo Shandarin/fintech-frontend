@@ -1,3 +1,4 @@
+import { LoginButton } from '../components/AccountPanel';
 import { FinancialDataGrid, quoteColumn } from '../features/market/FinancialDataGrid';
 import React, { useEffect, useMemo, useState } from 'react';
 import Highcharts from 'highcharts/highstock.js';
@@ -5,12 +6,13 @@ import { Button, Card, IconButton, Modal, PageHead } from '../components/ui';
 import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
 import { LoadingStatus, RetryNotice } from '../components/RequestStatus';
-import { visibleAssets, type MarketAsset } from '../features/market/assets';
+import MarketChart from '../components/MarketChart';
+import { searchAssets, visibleAssets, type MarketAsset } from '../features/market/assets';
 import { comparePrices } from '../features/market/comparison';
 import { useCatalog, useComparison } from '../features/market/queries';
-import { instrumentName, issueText, priceFields, realtimeOnlyIds } from '../services/realtimeMarket';
+import { instrumentName, realtimeOnlyIds } from '../services/realtimeMarket';
 import { useRealtimeMarket } from '../state/useRealtimeMarket';
-import { RealtimeStatus } from '../components/RealtimeWidgets';
+import { RealtimeWatchlist } from '../components/RealtimeWidgets';
 import { useApp } from '../state/AppContext';
 import { AssetNews } from '../features/documents/Documents';
 import { SavedViews } from '../components/SavedViews';
@@ -25,17 +27,16 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
   const [group,setGroup] = useState('');
   const [daily,setDaily] = useState(false);
   const [table,setTable] = useState(false);
-  const candidates = assets.filter(asset => asset.metric === 'close' && (!group || group === asset.group) && !ids.includes(asset.id) &&
-    asset.id.toLowerCase().includes(search.trim().toLowerCase()));
+  const candidates = searchAssets(assets, search).filter(asset => asset.metric === 'close' && (!group || group === asset.group) && !ids.includes(asset.id));
   const [from,setFrom] = useState('');
   const [to,setTo] = useState('');
   const [frequency,setFrequency] = useState('day');
   const [months, setMonths] = useState(3);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const comparison=useComparison(ids.length>=2?ids:[]);
+  const comparison=useComparison(ids);
   const current=comparison.loading?undefined:comparison;
   const model = useMemo(() => {
-    if (!current || current.errors.length) return;
+    if (!current || current.items.length < 2 || current.errors.length) return;
     const items=months===-1 ? current.items.map(item=>({...item,rows:item.rows.filter(r=>(!from||r.business_date>=from)&&(!to||r.business_date<=to))})) : current.items;
     const model=comparePrices(items,Math.max(0,months),daily);
     if (!model || frequency==='day') return model;
@@ -59,22 +60,22 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
     return () => chart.destroy();
   }, [host, model, expanded, daily]);
   const content = <>
-    <SavedViews title="图表模板" storageKey="fintech.chart.views" value={{ids,months,daily,from,to,frequency}}
+    {ids.length >= 2 && <SavedViews title="图表模板" storageKey="fintech.chart.views" value={{ids,months,daily,from,to,frequency}}
       valid={v => { const t=v as {ids?:unknown[];months:number;daily:boolean}; return !!t && Array.isArray(t.ids) && t.ids.length<=4 && t.ids.every(id=>typeof id==='string') && [-1,0,1,3,12].includes(t.months) && typeof t.daily==='boolean'; }}
-      load={t=>{onChange(t.ids.filter(id=>assets.some(a=>a.id===id && a.metric==='close')));setMonths(t.months);setDaily(t.daily);setFrom(t.from??'');setTo(t.to??'');setFrequency(t.frequency??'day');}}/>
-    <div className="comparison-tools"><NativeSelect aria-label="对比指标" value={daily?'day':'range'} onChange={e=>setDaily(e.target.value==='day')}>
+      load={t=>{onChange(t.ids.filter(id=>assets.some(a=>a.id===id && a.metric==='close')));setMonths(t.months);setDaily(t.daily);setFrom(t.from??'');setTo(t.to??'');setFrequency(t.frequency??'day');}}/>}
+    {ids.length >= 2 && <div className="comparison-tools"><NativeSelect aria-label="对比指标" value={daily?'day':'range'} onChange={e=>setDaily(e.target.value==='day')}>
       <option value="range">区间涨跌幅</option><option value="day">单日涨跌幅</option></NativeSelect>
-      <Button disabled={!model} onClick={()=>setTable(!table)}>{table?'显示图表':'显示表格'}</Button></div>
+      <Button disabled={!model} onClick={()=>setTable(!table)}>{table?'显示图表':'显示表格'}</Button></div>}
     <div className="comparison-tools">
       <Button disabled={ids.length >= 4} onClick={() => { setSearch(''); setPicking(true); }}>＋对比标的</Button>
-      {!expanded && <Button onClick={() => setExpanded(true)}>放大图表</Button>}
+      {ids.length >= 2 && <>{!expanded && <Button onClick={() => setExpanded(true)}>放大图表</Button>}
       <NativeSelect aria-label="对比周期" value={months} onChange={e => setMonths(Number(e.target.value))}>
     <option value="1">近 1 个月</option><option value="3">近 3 个月</option><option value="12">近 1 年</option><option value="0">全部</option><option value="-1">自定义</option>
   </NativeSelect>{months===-1 && <><Input type="date" aria-label="起始日期" max={to} value={from} onChange={e=>setFrom(e.target.value)}/>
     <Input type="date" aria-label="结束日期" min={from} value={to} onChange={e=>setTo(e.target.value)}/></>}
-    <NativeSelect aria-label="图表取样频率" value={frequency} onChange={e=>setFrequency(e.target.value)}><option value="day">每日</option><option value="week">每周末值</option><option value="month">每月末值</option></NativeSelect></div>
-    <div className="comparison-tools">{ids.map(id => <Button key={id} variant="ghost" aria-label={'移出对比 ' + id}
-      onClick={() => onChange(ids.filter(value => value !== id))}>{id} ×</Button>)}</div>
+    <NativeSelect aria-label="图表取样频率" value={frequency} onChange={e=>setFrequency(e.target.value)}><option value="day">每日</option><option value="week">每周末值</option><option value="month">每月末值</option></NativeSelect></>}</div>
+    {ids.length >= 2 && <div className="comparison-tools">{ids.map(id => <Button key={id} variant="ghost" aria-label={'移出对比 ' + id}
+      onClick={() => { if(ids.length===2) setExpanded(false); onChange(ids.filter(value => value !== id)); }}>{id} ×</Button>)}</div>}
     {picking && <section aria-label="加入对比"><Button onClick={()=>setPicking(false)}>收起搜索</Button><NativeSelect aria-label="按类别搜索" value={group} onChange={e=>setGroup(e.target.value)}><option value="">全部类别</option>{Array.from(new Set(assets.map(a=>a.group))).filter(Boolean).map(g=><option key={g}>{g}</option>)}</NativeSelect>
       <Input type="search" aria-label="搜索对比标的" placeholder="搜索价格类标的" value={search} onChange={e => setSearch(e.target.value)}/>
       <div className="watchlist-results">{candidates.map(asset => <div key={asset.id} className="watchlist-row">
@@ -83,8 +84,9 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
           setPicking(false);
         }}>加入</Button></div>)}{!candidates.length && <p>没有可添加的匹配标的</p>}</div>
     </section>}
-    {ids.length < 2 ? <p>请选择 2–4 个价格类标的进行对比。</p> : !current ? <LoadingStatus message="正在加载行情"/> :
+    {!current ? <LoadingStatus message="正在加载行情"/> :
       current.errors.length ? <RetryNotice message={current.errors.join('、') + ' 行情加载失败'} onRetry={comparison.retry}/> :
+      ids.length === 1 ? (current.items[0]?.rows.length ? <MarketChart asset={ids[0]} label="收盘价" rows={current.items[0].rows} states={[]}/> : null) :
       model ? <><p>{model.start} 至 {model.end} · 按收盘价计算</p>{table ?
         <FinancialDataGrid label="对比行情明细" rows={model.series[0].data.map(([time],index)=>({
           id:new Date(time).toISOString().slice(0,10),index
@@ -101,29 +103,15 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
         ]}/> : <div ref={setHost}/>}</> : <p>缺少可比较的共同价格区间，请调整周期或标的。</p>}
   </>;
   return <>
-    {expanded ? <Modal wide title={daily?'单日涨跌幅':'区间涨跌幅'} onClose={() => setExpanded(false)}>{content}</Modal> :
-      <Card title={daily?'单日涨跌幅':'区间涨跌幅'} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');
+    {expanded && ids.length >= 2 ? <Modal wide title={daily?'单日涨跌幅':'区间涨跌幅'} onClose={() => setExpanded(false)}>{content}</Modal> :
+      <Card title={ids.length===1 ? ids[0]+' · 收盘价' : daily?'单日涨跌幅':'区间涨跌幅'} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');
       if(ids.length<4 && !ids.includes(id) && assets.some(a=>a.id===id && a.metric==='close')) onChange([...ids,id]);}}>{content}</Card>}
   </>;
 }
 
-function LiveQuotes({ids}: {ids: string[]}) {
+function LiveQuotes({ids,onRemove}: {ids: string[]; onRemove: (id:string)=>void}) {
   const market = useRealtimeMarket(true, false, ids);
-  return <>
-    <RealtimeStatus market={market}/>
-    {ids.map(id => {
-      const view = market.quotes[id];
-      const fields = view?.quote ? priceFields(view.quote) : [];
-      const error = market.errors[id] || view?.error;
-      return <div className="watchlist-row" key={id}>
-        <span>{instrumentName(id)}</span>
-        <div>{fields.length ? fields.map(({label, price}) =>
-          <div key={label}>{label} {price.value} {view.quote.currency}</div>) : '—'}
-          {error && <small>{issueText(error)}</small>}
-        </div>
-      </div>;
-    })}
-  </>;
+  return <RealtimeWatchlist market={market} onRemove={onRemove}/>;
 }
 
 export default function Watchlist() {
@@ -134,59 +122,83 @@ export default function Watchlist() {
   const assets = visibleAssets(catalog || [], app.user);
   const [watchGroup,setWatchGroup] = useState('');
   const [news,setNews] = useState('');
-  const [quotesOpen,setQuotesOpen] = useState(false);
-  const allWatched=assets.filter(a=>app.state.watchlist.includes(a.id));
+  const [removed,setRemoved] = useState<{id:string;index:number;groups:string[];selected:string[]}>();
+  const byId = new Map(assets.map(asset=>[asset.id,asset]));
+  const allWatched = app.state.watchlist.flatMap(id=>byId.get(id) ?? []);
 
   const activeGroup=app.state.watchGroups?.find(g=>g.name===watchGroup);
   const liveIds = useMemo(() => realtimeOnlyIds(app.state.watchlist, catalog ?? [], activeGroup?.ids),
     [app.state.watchlist, catalog, activeGroup]);
   const watched = allWatched.filter(item=>!activeGroup || activeGroup.ids.includes(item.id));
-  const latest=useLatestQuotes(quotesOpen ? watched : []);
+  const latest=useLatestQuotes(watched);
   const quote=(a:MarketAsset)=>latest.data?.quotes.get(a.id);
   const eligible = watched.filter(item => item.metric === 'close').map(item => item.id);
-  const selected = selection?.filter(id => assets.some(asset => asset.metric === 'close' && asset.id === id)) ?? eligible.slice(0, 2);
-  const matches = query.trim() ? assets.filter(item => !app.state.watchlist.includes(item.id) &&
-    item.id.toLowerCase().includes(query.trim().toLowerCase())) : [];
-  function toggleWatch(id: string) {
-    if (app.state.watchlist.includes(id)) setSelection(selected.filter(value => value !== id));
-    app.update(state => ({ ...state, watchlist: state.watchlist.includes(id) ?
-      state.watchlist.filter(value => value !== id) : [...state.watchlist, id] }), undefined, 'self');
+  const selected = selection?.filter(id => byId.get(id)?.metric === 'close') ?? eligible.slice(0, 1);
+  const matches = query.trim() ? searchAssets(assets,query).filter(item=>!app.state.watchlist.includes(item.id)) : [];
+  function add(id: string) {
+    app.update(state => ({...state, watchlist: [...new Set([...state.watchlist,id])],
+      watchGroups: state.watchGroups?.map(g=>g.name===activeGroup?.name ? {...g,ids:[...new Set([...g.ids,id])]} : g)}));
+    setRemoved(undefined);
+    setQuery('');
+    setSelection(selected.length ? selected : undefined);
   }
-  return <><PageHead title="自选" actions={<Button onClick={()=>setQuotesOpen(!quotesOpen)}>{quotesOpen?'收起报价':'自选报价'}</Button>}/><div className={'watchlist-layout'+(quotesOpen?' quotes-open':'')}>
-    <Card title="我的自选"><NativeSelect aria-label="自选分组" value={watchGroup} onChange={e=>{setWatchGroup(e.target.value);setSelection(undefined);}}>
-      <option value="">全部自选</option>{app.state.watchGroups?.map(g=><option key={g.name}>{g.name}</option>)}</NativeSelect>
-      <Input type="search" aria-label="搜索资产并添加自选" placeholder="搜索资产，添加自选" value={query} onChange={e => setQuery(e.target.value)}/>
-      {!!liveIds.length && <details open><summary>实时行情</summary>
-        {liveIds.map(id => <div className="watchlist-row" key={id}>
-          <span>{instrumentName(id)}{instrumentName(id) !== id && <small> · {id}</small>}</span>
-          <IconButton icon="close" label={'移出自选 ' + id} onClick={() => toggleWatch(id)}/>
-        </div>)}
+  function remove(id:string) {
+    setRemoved({id,selected,index:app.state.watchlist.indexOf(id),groups:app.state.watchGroups?.filter(g=>g.ids.includes(id)).map(g=>g.name)??[]});
+    if (selected.includes(id)) {
+      const rest=selected.filter(value=>value!==id);
+      setSelection(rest.length ? rest : undefined);
+    }
+    app.update(state=>({...state,watchlist:state.watchlist.filter(value=>value!==id)}));
+  }
+  function undo() {
+    if (!removed) return;
+    app.update(state=>{
+      const watchlist=[...state.watchlist];
+      if (!watchlist.includes(removed.id)) watchlist.splice(removed.index,0,removed.id);
+      return {...state,watchlist,watchGroups:state.watchGroups?.map(g=>removed.groups.includes(g.name)
+        ? {...g,ids:[...new Set([...g.ids,removed.id])]} : g)};
+    });
+    setSelection(removed.selected);
+    setRemoved(undefined);
+  }
+  return <><PageHead title="自选"/><div className={'watchlist-layout'+(selected.length?'':' list-only')}>
+    <Card title="我的自选" className="watch-assets">
+      {!!app.state.watchGroups?.length && <NativeSelect aria-label="自选分组" value={watchGroup} onChange={e=>{setWatchGroup(e.target.value);setSelection(undefined);setRemoved(undefined);}}>
+        <option value="">全部自选</option>{app.state.watchGroups.map(g=><option key={g.name}>{g.name}</option>)}
+      </NativeSelect>}
+      <Input type="search" aria-label="搜索资产并添加自选" placeholder="输入资产名称或代码，添加自选" value={query} onChange={e => setQuery(e.target.value)}/>
+      {removed && <div className="watchlist-row" role="status">已移出 {removed.id}<Button variant="ghost" onClick={undo}>撤销</Button></div>}
+      {error ? <RetryNotice message="资产目录加载失败" onRetry={()=>reloadAssets()}/> : !catalog ? <LoadingStatus message="正在加载资产目录"/> :
+        query.trim() && <div className="watchlist-results">{matches.length ? matches.map(item => <div className="watchlist-row" key={item.id}>
+          <span>{item.id} {item.code && <small>{item.code}</small>}</span>
+          <Button aria-label={'添加 ' + item.id} onClick={() => add(item.id)}>添加</Button></div>) : <p>没有匹配的可添加资产</p>}</div>}
+      {(catalog || error) && !!liveIds.length && <details open><summary>实时行情 · 仅报价</summary>
+        {app.user?.permissions.includes('market:read') ? <LiveQuotes ids={liveIds} onRemove={remove}/> : <>
+          <div className="watch-hint">{app.user?'当前账号没有实时行情权限':<LoginButton>登录查看实时报价</LoginButton>}</div>
+          {liveIds.map(id=><div key={id} className="watchlist-row">
+            <span>{instrumentName(id)}{instrumentName(id)!==id && <small> · {id}</small>}</span>
+            <IconButton icon="close" label={'移出自选 '+id} onClick={()=>remove(id)}/>
+          </div>)}
+        </>}
       </details>}
-      {error ? <RetryNotice message="资产目录加载失败" onRetry={()=>reloadAssets()}/> : !catalog ? <LoadingStatus message="正在加载资产目录"/> : <>
-        {query.trim() && <div className="watchlist-results">{matches.length ? matches.map(item => <div className="watchlist-row" key={item.id}><span>{item.id}</span>
-          <Button aria-label={'添加 ' + item.id} onClick={() => toggleWatch(item.id)}>添加</Button></div>) : <p>没有匹配的可添加资产</p>}</div>}
-        {Array.from(new Set(watched.map(item=>item.group))).map(group=><details key={group} open><summary>{group || '其他'}</summary>{watched.filter(item=>item.group===group).map(item => <div className="watchlist-row" key={item.id}
-          draggable={item.metric==='close'} onDragStart={e=>e.dataTransfer.setData('text/plain',item.id)}>
-          <input type="checkbox" style={{accentColor:CHART_COLORS[selected.indexOf(item.id)]}} aria-label={'对比 ' + item.id} checked={selected.includes(item.id)}
-            disabled={item.metric !== 'close' || (!selected.includes(item.id) && selected.length >= 4)}
-            onChange={e => setSelection(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))}/>
-          <a href={'#/data?tab=history&asset=' + encodeURIComponent(item.id)}>{item.id}</a>
-          {item.metric === 'yield' && <small>收益率 · 仅查看</small>}
-          <IconButton icon="close" label={'移出自选 ' + item.id} onClick={() => toggleWatch(item.id)}/>
-        </div>)}</details>)}
-      </>}
-    </Card><Comparison ids={selected} assets={assets} onChange={setSelection}/>
-
-    {quotesOpen && <Card className="quote-sidebar" title="自选报价" action={<Button aria-label="关闭报价栏" onClick={()=>setQuotesOpen(false)}>关闭</Button>}>
-      {!!liveIds.length && <LiveQuotes ids={liveIds}/>}
-      {!latest.data ? <LoadingStatus message="正在加载报价"/> : <>
-      {!!latest.data.failures.length && <RetryNotice message={latest.data.failures.join('、')+' 报价读取失败'} onRetry={latest.retry}/>}
-      {!!watched.length && <FinancialDataGrid rows={watched} label="自选报价" sortByReturn columns={[
-        {accessorKey:'id',header:'标的',cell:({row:{original:a}})=><Button disabled={a.metric!=='close'||selected.includes(a.id)||selected.length>=4}
-          onClick={()=>setSelection([...selected,a.id])}>{a.id}</Button>},
-        {id:'date',header:'日期',accessorFn:a=>quote(a)?.business_date,sortUndefined:'last',cell:({row})=>quote(row.original)?.business_date??'—'},
-        quoteColumn('price',quote),quoteColumn('return',quote)
-      ]}/>}</>}
-    </Card>}
-    {!!selected.length && <Card className="watch-news" title="标的资讯"><NativeSelect aria-label="资讯标的" value={selected.includes(news)?news:selected[0]} onChange={e=>setNews(e.target.value)}>{selected.map(id=><option key={id}>{id}</option>)}</NativeSelect><AssetNews key={selected.includes(news)?news:selected[0]} asset={selected.includes(news)?news:selected[0]}/></Card>}</div></>;
+      {!!latest.data?.failures.length && <RetryNotice message={latest.data.failures.join('、')+' 报价读取失败'} onRetry={latest.retry}/>}
+      {!!eligible.length && <p className="watch-hint">勾选一个看走势，勾选 2–4 个对比</p>}
+      {Array.from(new Set(watched.map(item=>item.group))).map(group=><details key={group} open>
+        <summary>{group || '其他'}</summary>
+        <FinancialDataGrid label={(group || '其他')+'自选报价'} rows={watched.filter(item=>item.group===group)} columns={[
+          {accessorKey:'id',header:'标的',cell:({row:{original:item}})=><div className="watch-asset" draggable={item.metric==='close'} onDragStart={e=>e.dataTransfer.setData('text/plain',item.id)}>
+            {item.metric==='close' && <input type="checkbox" style={{accentColor:CHART_COLORS[selected.indexOf(item.id)]}} aria-label={'对比 ' + item.id}
+              checked={selected.includes(item.id)} disabled={!selected.includes(item.id) && selected.length>=4}
+              onChange={e=>setSelection(e.target.checked ? [...selected,item.id] : selected.filter(id=>id!==item.id))}/>}
+            <a href={'#/data?tab=history&asset='+encodeURIComponent(item.id)}>{item.id}
+              <small>{item.metric==='yield'?'收益率 · ':''}{quote(item)?.business_date ?? (latest.data?'—':'加载中')}</small></a>
+          </div>},
+          quoteColumn('price',quote),quoteColumn('return',quote),
+          {id:'remove',header:'',cell:({row})=><IconButton icon="close" label={'移出自选 '+row.id} onClick={()=>remove(row.id)}/>}
+        ]}/>
+      </details>)}
+    </Card>
+    {!!selected.length && <Comparison ids={selected} assets={assets} onChange={setSelection}/>}
+    {!!selected.length && <Card className="watch-news" title="标的资讯"><NativeSelect aria-label="资讯标的" value={selected.includes(news)?news:selected[0]} onChange={e=>setNews(e.target.value)}>{selected.map(id=><option key={id}>{id}</option>)}</NativeSelect><AssetNews key={selected.includes(news)?news:selected[0]} asset={selected.includes(news)?news:selected[0]}
+      windCode={assets.find(a=>a.id===(selected.includes(news)?news:selected[0]))?.code}/></Card>}</div></>;
 }

@@ -10,7 +10,7 @@ export default function RecordSource({ domain, recordId, asset, day, metric = 'c
   domain:'market'|'indicator'|'document'|'social'; recordId?:string; asset?:string; day?:string; metric?:string; initialOpen?:boolean;
 }): React.ReactElement {
   const [open, setOpen] = useState(initialOpen);
-  const [source, setSource] = useState<{file:string; location:string; batch:string}>();
+  const [source, setSource] = useState<{id:string;file:string; location:string; batch:string}>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -41,7 +41,6 @@ export default function RecordSource({ domain, recordId, asset, day, metric = 'c
       if (!isRecord(record)) return;
       const location = textValue(record.source_locator);
       const batch = textValue(record.batch_id) || (typeof record.batch_id === 'number' && Number.isFinite(record.batch_id) ? String(record.batch_id) : '');
-      if (!location && !textValue(record.object_key) && !batch) return;
       // Keep the canonical record source even when the optional batch metadata
       // cannot be read. A metadata error remains visible instead of replacing it.
       let file = textValue(record.object_key);
@@ -61,7 +60,7 @@ export default function RecordSource({ domain, recordId, asset, day, metric = 'c
           if (!c.signal.aborted) setError('导入批次信息读取失败');
         }
       }
-      if (!c.signal.aborted) setSource({file, location, batch});
+      if (!c.signal.aborted) setSource({id,file, location, batch});
     }
     load().catch(e => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : '来源读取失败'); })
       .finally(() => { if (!c.signal.aborted) setBusy(false); });
@@ -73,6 +72,7 @@ export default function RecordSource({ domain, recordId, asset, day, metric = 'c
       {busy && <span className="tools-loading" role="status">读取中…</span>}
       {error && <RetryNotice message={error} onRetry={() => setRetry(n => n + 1)}/>}
       {source && <dl className="key-values">
+        <div><dt>记录编号</dt><dd>{source.id}</dd></div>
         {source.file && <div><dt>原始文件</dt><dd>{source.file}</dd></div>}
         {source.location && <div><dt>文件内位置</dt><dd>{source.location}</dd></div>}
         {source.batch && <div><dt>导入批次</dt><dd>{source.batch}</dd></div>}

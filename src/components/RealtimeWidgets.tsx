@@ -55,11 +55,11 @@ export function AddWatchlist({market}:{market:RealtimeMarket}) {
     </Modal>}
   </>;
 }
-export function RealtimeStatus({market}:{market:RealtimeMarket}) {
+function RealtimeStatus({market}:{market:RealtimeMarket}) {
   if(market.status==='已连接' && !market.failure)return null;
   return <p className="small muted" role="status">{market.status}{market.failure?' · '+market.failure:''}{market.status!=='已连接' && Object.keys(market.quotes).length?'；下方报价不代表当前状态':''}{market.status!=='已连接' && <Button variant="ghost" onClick={market.retry}>重试连接</Button>}</p>;
 }
-export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
+export function RealtimeWatchlist({market,onRemove}:{market:RealtimeMarket;onRemove?:(id:string)=>void}) {
   const [previousCloses,setPreviousCloses]=useState<Record<string,IntradayResponse>>({});
   const [closeErrors,setCloseErrors]=useState<Record<string,string>>({});
   useEffect(()=>{
@@ -94,19 +94,21 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
     <div className="realtime-table-scroll"><Table className="realtime-table">
       <thead><tr><th scope="col"><NativeSelect aria-label="自选市场" value={venues.includes(venue)?venue:'ALL'} onChange={e=>setVenue(e.target.value)}><option value="ALL">全部</option>{venues.map(v=><option key={v} value={v}>{venueName(v)}</option>)}</NativeSelect></th>
         <th scope="col" aria-sort={sort==='ASC'?'ascending':sort==='DESC'?'descending':'none'}><button type="button" onClick={()=>setSort(sort==='ASC'?'DESC':'ASC')}>当前价 <span aria-hidden="true">{sort==='ASC'?'↑':sort==='DESC'?'↓':'↕'}</span></button></th>
-        <th scope="col">涨跌幅</th><th scope="col">成交量</th><th scope="col">总市值</th><th scope="col">年初至今</th><th scope="col"><Info label="自选指标说明">涨跌幅按当前成交价或指数值相对上一交易日收盘价计算；缺少有效昨收价或交易日期不匹配时显示 —。成交量、市值及年初至今收益尚未提供。外汇参考汇率不是可成交报价。</Info></th>
+        <th scope="col">涨跌幅</th>{!onRemove && <><th scope="col">成交量</th><th scope="col">总市值</th><th scope="col">年初至今</th></>}<th scope="col"><Info label="自选指标说明">涨跌幅按当前成交价或指数值相对上一交易日收盘价计算；缺少有效昨收价或交易日期不匹配时显示 —。成交量、市值及年初至今收益尚未提供。外汇参考汇率不是可成交报价。</Info></th>
       </tr></thead>
       <tbody>{rows.map(id=>{
         const view=market.quotes[id],q=view?.quote,fields=q?priceFields(q):[];
         const v=venueOf(id),tag=({XSHG:'SH',XSHE:'SZ',XHKG:'HK',US:'US',OTC:'FX',SPOT:'FX'} as Record<string,string>)[v]||v;
         const code=id.startsWith('FX:')?id.split(':').slice(-2).join('/'):id.split(':').at(-1);
+        const assetLabel=<><strong>{instrumentName(id)}</strong><span><b className={'realtime-market-tag tag-'+tag}>{tag}</b> {code}</span></>;
         const error=market.errors[id]||view?.error;
         const change=watchlistReturn(q,previousCloses[id]);
-        return <tr key={id} className={market.selected===id?'selected':''}>
-          <th scope="row"><button type="button" className="realtime-asset" aria-pressed={market.selected===id} onClick={()=>market.setSelected(id)}><strong>{instrumentName(id)}</strong><span><b className={'realtime-market-tag tag-'+tag}>{tag}</b> {code}</span></button></th>
-          <td className="realtime-current">{fields.length?fields.map(({label,price})=><div key={label}><strong>{price.value}</strong>{label!=='成交' && <small>{label}</small>}</div>):<span className="muted">—</span>}{error && <small className="realtime-row-error">{issueText(error)}</small>}</td>
-          <td className={change===null?'muted':change>0?'realtime-change-up':change<0?'realtime-change-down':'muted'} title={change===null?(closeErrors[id] || '缺少同一交易日的报价或有效昨收价'):'昨收 '+previousCloses[id]?.data?.previous_close}>{change===null?'—':signedPercent(change)}</td><td className="muted">—</td><td className="muted">—</td><td className="muted">—</td>
-          <td><div className="realtime-row-actions"><Info label={instrumentName(id)+'报价详情'}>{view?<>{q.provider} · {q.feed} · {issueText(view.freshness)}<br/>{fields.map(({label,price})=><span key={label}>{label}来源时间：{price.source_time?new Date(price.source_time).toLocaleString('zh-CN'):'未知'}<br/></span>)}来源状态：{view.source_health}<br/>数据等级：{q.data_tier}；延迟：{q.delay_seconds===null?'未知':q.delay_seconds+' 秒'}；市场状态：{q.market_status}</>:'等待报价'}</Info><IconButton icon="close" label={'移除'+instrumentName(id)} onClick={()=>market.setWatch(market.watch.filter(item=>item!==id))}/></div></td>
+        return <tr key={id} className={!onRemove && market.selected===id?'selected':''}>
+          <th scope="row">{onRemove ? <div className="realtime-asset">{assetLabel}</div> :
+            <button type="button" className="realtime-asset" aria-pressed={market.selected===id} onClick={()=>market.setSelected(id)}>{assetLabel}</button>}</th>
+          <td className="realtime-current">{fields.length?fields.map(({label,price})=><div key={label}><strong>{price.value}</strong>{label!=='成交' && <small>{label}</small>}{onRemove && price.source_time && <small>{new Date(price.source_time).toLocaleString('zh-CN')}</small>}</div>):<span className="muted">—</span>}{error && <small className="realtime-row-error">{issueText(error)}</small>}</td>
+          <td className={change===null?'muted':change>0?'realtime-change-up':change<0?'realtime-change-down':'muted'} title={change===null?(closeErrors[id] || '缺少同一交易日的报价或有效昨收价'):'昨收 '+previousCloses[id]?.data?.previous_close}>{change===null?'—':signedPercent(change)}</td>{!onRemove && <><td className="muted">—</td><td className="muted">—</td><td className="muted">—</td></>}
+          <td><div className="realtime-row-actions"><Info label={instrumentName(id)+'报价详情'}>{view?<>{q.provider} · {q.feed} · {issueText(view.freshness)}<br/>{fields.map(({label,price})=><span key={label}>{label}来源时间：{price.source_time?new Date(price.source_time).toLocaleString('zh-CN'):'未知'}<br/></span>)}来源状态：{view.source_health}<br/>数据等级：{q.data_tier}；延迟：{q.delay_seconds===null?'未知':q.delay_seconds+' 秒'}；市场状态：{q.market_status}</>:'等待报价'}</Info><IconButton icon="close" label={onRemove ? '移出自选 ' + id : '移除'+instrumentName(id)} onClick={()=>onRemove ? onRemove(id) : market.setWatch(market.watch.filter(item=>item!==id))}/></div></td>
         </tr>;
       })}</tbody>
     </Table></div>

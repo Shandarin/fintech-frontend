@@ -1018,6 +1018,11 @@ section[aria-label="编辑筛选条件"] label {
   .screen-results td {
     padding: 4px 6px;
   }
+  .data-table:is(.indicator-origins, .run-list) tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
   .api-request-line {
     grid-template-columns: 82px minmax(0, 1fr);
   }

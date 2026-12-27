@@ -1,1 +1,0 @@
-import{at as e}from"./index-Df-lI7rp.js";async function u(r,a,s){const t=await e("/api/v1",r,{method:s===void 0?"GET":"POST",body:s,signal:a});if(t.status<200||t.status>=300)throw Object.assign(new Error(t.body?.error?.message||"HTTP "+t.status),{status:t.status});return t.body}export{u as r};

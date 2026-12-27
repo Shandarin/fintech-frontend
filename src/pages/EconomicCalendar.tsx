@@ -18,6 +18,7 @@ const actual = (value: Event['IndicatorFact']) => {
 
 export default function EconomicCalendar(): React.ReactElement {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const [latest,setLatest] = useState('');
   const [date, setDate] = useState('');
   const [result, setResult] = useState<Day[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -36,7 +37,7 @@ export default function EconomicCalendar(): React.ReactElement {
     requestJson('/market-api/v1', 'economic-calendar?dataset=main&limit=1', { signal: controller.signal }).then(response => {
       const page = response.body as Page;
       if (response.status !== 200 || !Array.isArray(page?.items)) throw new Error('Invalid calendar response');
-      if (!controller.signal.aborted && /^\d{4}-\d{2}-\d{2}$/.test(page.date)) setDate(current => current || page.date);
+      if (!controller.signal.aborted && /^\d{4}-\d{2}-\d{2}$/.test(page.date)) { setDate(current => current || page.date); if(page.items.length) setLatest(page.date); }
     }).catch(() => { if (!controller.signal.aborted) setInitialError('经济日历暂时无法加载'); })
       .finally(() => { if (!controller.signal.aborted) setInitialLoading(false); });
     return () => controller.abort();
@@ -85,7 +86,8 @@ export default function EconomicCalendar(): React.ReactElement {
     else setInitialize(value => value + 1);
   }
 
-  const available = result.filter(day => day.events.length > 0);
+  const selected = result.find(item=>item.day===date);
+  const available = selected?.events.length ? [selected] : [];
   return <div className="market-calendar">
     <div className="calendar-controls">
       <div className="calendar-week-nav">
@@ -99,12 +101,24 @@ export default function EconomicCalendar(): React.ReactElement {
         <IconButton icon="refresh" label="刷新经济日历" disabled={loading || initialLoading} onClick={retry} />
       </div>
     </div>
+    {latest && <Button variant="ghost" onClick={()=>setDate(latest)}>最新有数据日期 · {latest}</Button>}
+    {monday && <div className="calendar-days" role="group" aria-label="选择本周日期">
+      {Array.from({length:7},(_,i)=>{
+        const day=shift(monday,i);
+        const events=result.find(row=>row.day===day)?.events;
+        return <button key={day} type="button" aria-label={day} aria-pressed={day===date} onClick={()=>setDate(day)}>
+          周{'一二三四五六日'[i]}<strong>{Number(day.slice(8))}</strong><small>{events?events.length+' 项':'—'}</small>
+        </button>;
+      })}
+    </div>}
+    {!loading && selected && !available.length && <p role="status">{date} 暂无记录
+      {latest && latest!==date && <Button onClick={()=>setDate(latest)}>返回 {latest}</Button>}</p>}
     {(error || initialError) && <RetryNotice message={error || initialError} onRetry={retry}/>}
     {(loading || initialLoading) && <LoadingStatus message="正在加载日历"/>}
     {available.length > 0 && <Card className="economic-agenda">
       {available.map(({ day, events }) => <section className={`agenda-day${day === today ? ' agenda-today' : ''}`} key={day} aria-label={day}>
         <header className="agenda-date"><time dateTime={day} aria-current={day === today ? 'date' : undefined}><span>周{'日一二三四五六'[new Date(day + 'T12:00:00').getDay()]}</span><strong>{Number(day.slice(8))}</strong><small>{Number(day.slice(5, 7))} 月</small></time></header>
-        <ul className="agenda-events">{events.map(event => <li key={event.id}><span>{event.IndicatorName}</span>{actual(event.IndicatorFact) !== '' && <strong aria-label={'公布值 ' + actual(event.IndicatorFact)}>{actual(event.IndicatorFact)}</strong>}</li>)}</ul>
+        <ul className="agenda-events">{events.map(event => <li key={event.id}><span>{event.IndicatorName}</span>{actual(event.IndicatorFact) === '' ? <span aria-label="暂无公布值">—</span> : <strong aria-label={'公布值 ' + actual(event.IndicatorFact)}>{actual(event.IndicatorFact)}</strong>}</li>)}</ul>
       </section>)}
     </Card>}
   </div>;

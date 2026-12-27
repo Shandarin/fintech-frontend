@@ -92,8 +92,8 @@ export function Assistant() {
   const visible=history?turns.slice().reverse():turns.slice(start);
   const brand=<span className="assistant-logo" aria-hidden="true">AI</span>;
   return <>
-    <button ref={launch} className="assistant-launch" hidden={open} aria-expanded={open} aria-label="展开投资助手" onClick={()=>setOpen(true)}>
-      {brand}<span>筛选资产、设置预警或定时搜索</span>
+    <button ref={launch} className="assistant-launch" aria-expanded={open} aria-label={open ? "收起投资助手" : "展开投资助手"} title="投资助手" onClick={()=>open ? close() : setOpen(true)}>
+      {brand}
     </button>
     {open && <section className={'assistant-panel'+(large?' enlarged':'')} aria-label="投资助手"
       onKeyDown={e=>{if(e.key==='Escape'&&!seed)close();}}>

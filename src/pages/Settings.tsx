@@ -1,3 +1,8 @@
+import { useCatalog } from '../features/market/queries';
+import { useLatestQuotes } from '../features/market/useLatestQuotes';
+import { visibleAssets } from '../features/market/assets';
+import { signedPercent } from '../lib/format';
+import { RetryNotice } from '../components/RequestStatus';
 import React, { useState } from 'react';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as ColorOption } from '@base-ui/react/toggle';
@@ -6,6 +11,11 @@ import { Button, Card, Info, Modal, PageHead, Toggle } from '../components/ui';
 
 export default function Settings() {
   const app = useApp();
+  const catalog=useCatalog();
+  const assets=visibleAssets(catalog.data??[],app.user).filter(a=>a.metric==='close');
+  const ids=new Set([...app.state.watchlist,...app.state.benchmarks]);
+  const preview=assets.filter(a=>ids.has(a.id)).concat(assets.filter(a=>!ids.has(a.id))).slice(0,3);
+  const latest=useLatestQuotes(preview);
   const [resetOpen, setResetOpen] = useState(false);
   const setPreference = (key: 'compact' | 'positiveGreen', value: boolean) => {
     app.update(s => ({ ...s, prefs: { ...s.prefs, [key]: value } }), undefined, 'self');
@@ -28,6 +38,18 @@ export default function Settings() {
           </ToggleGroup>
         </div>
         <div className="preference-row"><div className="preference-label">紧凑布局</div><Toggle label="紧凑布局" checked={app.state.prefs.compact} onChange={v => setPreference('compact', v)}/></div>
+        <div className="settings-preview">
+          <small>站内行情预览 · 第三方热力图使用独立配色</small>
+          {catalog.isError && <RetryNotice message="行情目录加载失败" onRetry={()=>void catalog.refetch()}/>}
+          {!!latest.data?.failures.length && <RetryNotice message="部分报价读取失败" onRetry={latest.retry}/>}
+          {preview.map(a=>{
+            const row=latest.data?.quotes.get(a.id);
+            if(!row) return null;
+            const pct=row.daily_return;
+            return <div key={a.id}><span>{a.name||a.id} <small>{row.business_date}</small></span>
+              <span>{row.value??'—'}</span><b className={!pct?'':pct>0?'positive':'negative'}>{pct==null?'—':signedPercent(pct)}</b></div>;
+          })}
+        </div>
       </Card>
       <div className="preferences-actions"><Button onClick={() => setResetOpen(true)}>恢复默认显示</Button><Info label="偏好保存位置">显示偏好保存在当前浏览器。</Info></div>
     </div>

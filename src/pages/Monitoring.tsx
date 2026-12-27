@@ -1,3 +1,5 @@
+import { useApp } from '../state/AppContext';
+import { LoginButton } from '../components/AccountPanel';
 import { Checkbox } from '../components/ui/checkbox';
 import { Input } from '../components/ui/input';
 import { NativeSelect } from '../components/ui/native-select';
@@ -76,6 +78,19 @@ function Evidence({body}:{body:Record<string,unknown>}){
  return <dl className="monitor-evidence">{Object.entries(body).map(([key,value])=><React.Fragment key={key}><dt>{labels[key]||key}</dt><dd>{render(key,value)}</dd></React.Fragment>)}</dl>;
 }
 export default function Monitoring(){
+ const {user}=useApp();
+ if(user?.permissions.includes('monitoring:read')) return <MonitorDashboard/>;
+ return <><PageHead title="监控中心"/>
+   <div className="monitor-empty">
+     {user ? '当前账号没有查看监控的权限。' : <>
+       <p>登录后可查看个人监控规则和触发记录。</p>
+       <LoginButton>登录查看监控</LoginButton>
+     </>}
+   </div>
+ </>;
+}
+
+function MonitorDashboard(){
  const shared=useMonitoring();const canRead = !!shared.page;const params=new URLSearchParams(location.hash.split('?')[1]);const [tab,setTab]=useState(params.get('tab')||'rules'),[rules,setRules]=useState<MonitorRule[]>([]),[status,setStatus]=useState<Status|null>(null),[runs,setRuns]=useState<Record<string,unknown>[]>([]),[editor,setEditor]=useState<MonitorRule|null|undefined>(params.has('new')?null:undefined),[selected,setSelected]=useState<MonitorEvent|null>(null),[older,setOlder]=useState<MonitorEvent[]>([]),[cursor,setCursor]=useState(''),[revision,reload]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(''),[deleteRule,setDeleteRule]=useState<MonitorRule|null>(null),[permission,setPermission]=useState(typeof Notification==='undefined'?'unsupported':Notification.permission);
  const refresh=()=>{reload(n=>n+1);shared.refresh();};
  useEffect(()=>{const changed=()=>{const p=new URLSearchParams(location.hash.split('?')[1]);if(p.has('tab'))setTab(p.get('tab')!);if(p.has('new'))setEditor(null);};window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed);},[]);

@@ -28,10 +28,11 @@ export function completeTotal(rows:Run[], key:'accepted_records'|'rejected_recor
   return isFiniteNumber(total) ? total : undefined;
 }
 export const rules:Record<string,string> = {
+  rejected_records:'记录未接收', economic_unit_unknown:'经济指标单位待确认',
   provider_missing_asset:'供应方缺少资产行情', unknown_release_timezone_and_unit:'时区和单位待确认',
   empty_body:'正文为空', unknown_indicator_semantics_and_unit:'指标含义和单位待确认', article_index_without_body:'文章仅有索引',
 };
-export const kinds:Record<string,string> = {news:'新闻',markdown:'资金摘要',wechat:'公众号',assets:'资产目录',market:'行情',indicator:'指标',economic:'经济日历',social:'科技社交',turnover:'商品期货成交额'};
+export const kinds:Record<string,string> = {crawl:'采集文件',news:'新闻',markdown:'资金摘要',wechat:'公众号',assets:'资产目录',market:'行情',indicator:'指标',economic:'经济日历',social:'科技社交',turnover:'商品期货成交额'};
 export const severityLabels:Record<string,string> = {warning:'提醒',error:'异常',info:'提示'};
 export const runLabels:Record<string,string> = {SUCCESS:'已完成',FAILED:'失败',RUNNING:'导入中',PARTIAL:'部分完成'};
 export const fileName = (path:string) => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
@@ -52,4 +53,25 @@ export function repairAdvice(issue:Issue):string {
     const suggestion=JSON.parse(issue.details)?.suggestion;
     return typeof suggestion==='string' ? repairs.get(suggestion) ?? suggestion : '';
   } catch { return ''; }
+}
+
+export function groupIssues(issues:Issue[], kindOf:(issue:Issue)=>string) {
+  const groups=new Map<string,{kind:string;items:Issue[];affected:number|undefined}>();
+  for(const issue of issues){
+    const kind=kindOf(issue);
+    const key=JSON.stringify([issue.rule_id || issue.id,kind,issue.severity,repairAdvice(issue)]);
+    let group=groups.get(key);
+    if(!group){group={kind,items:[],affected:0};groups.set(key,group);}
+    group.items.push(issue);
+    group.affected=group.affected===undefined || issue.affected===undefined ? undefined : group.affected+issue.affected;
+  }
+  return Array.from(groups.values());
+}
+
+export function issueOrigin(issue:Issue) {
+  try {
+    const {domain,record_id}=JSON.parse(issue.details);
+    if((domain==='market'||domain==='indicator'||domain==='document'||domain==='social') &&
+        typeof record_id==='string' && record_id.trim()) return {domain,recordId:record_id};
+  } catch { return; }
 }

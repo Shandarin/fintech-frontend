@@ -65,6 +65,7 @@ function Details({ history, row }: { history: ReplayHistory; row: Prediction }) 
   const source = data?.source;
   const inputs = new Set(model.feature_names);
   const complete = data && [...inputs].every(key => data.features.some(feature => feature.name === key));
+  const previous=history.rows[history.rows.findIndex(r=>r.business_date===row.business_date)-1];
   const probabilities = (data?.prediction ?? row).probabilities;
   const href = '#/regimes?' + new URLSearchParams({ asset: model.asset_id, model: model.model_id, session: history.session.session_id, date: row.business_date });
   return <div className="heat-details">
@@ -72,6 +73,7 @@ function Details({ history, row }: { history: ReplayHistory; row: Prediction }) 
       <Card title={model.asset_id + ' · ' + row.business_date} action={<div className="ev-switch"><a className="text-link" href={evidenceLink(history.session,"trace",row.business_date,data?.eventId)}>当日溯源</a><a href={href} className="text-link">查看回放</a></div>}>
         <div className="heat-reading">
           <strong>{regimeName(row.state_name)}</strong>
+          {previous && <span>{previous.state_id===row.state_id?'状态延续':'上次为'+regimeName(previous.state_name)}</span>}
           <span>当日观测值 <b>{row.close}</b></span>
           {data?.unread !== undefined && <a href="#/monitoring?tab=events" className="text-link">账户未读预警 {data.unread}</a>}
         </div>
@@ -80,7 +82,7 @@ function Details({ history, row }: { history: ReplayHistory; row: Prediction }) 
             {regimeName(model.state_names?.[index] || history.rows.find(r => r.state_id === index)?.state_name) || '状态 ' + index}
             <b title={String(value)}>{regimeProbability(value, 2)}</b></span>)}
         </div>}
-        <dl className="key-values heat-origin">
+        <details><summary>来源详情</summary><dl className="key-values heat-origin">
           <div><dt>回放模型</dt><dd>{model.model_id}</dd></div>
           <div><dt>回放会话</dt><dd>{history.session.session_id}</dd></div>
           {data?.eventId && <div><dt>事件编号</dt><dd>{data.eventId}</dd></div>}
@@ -88,7 +90,7 @@ function Details({ history, row }: { history: ReplayHistory; row: Prediction }) 
           {source?.value && <div><dt>{source.metric === 'yield' ? '收益率' : source.metric === 'close' ? '收盘' : '来源数值'}</dt><dd>{source.value}</dd></div>}
           {source?.sourceId && <div><dt>行情来源</dt><dd>{source.sourceId}</dd></div>}
           {source?.locator && <div><dt>原件位置</dt><dd>{source.locator}</dd></div>}
-        </dl>
+        </dl></details>
         {data && data.failures.length > 0 && <RetryNotice message={data.failures.join('、') + '读取失败'} onRetry={() => reload(n => n + 1)}/>}
         {source && <div className="heat-source"><RecordSource domain="market" recordId={source.recordId}/></div>}
       </Card>

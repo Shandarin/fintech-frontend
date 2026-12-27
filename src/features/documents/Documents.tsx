@@ -1,3 +1,6 @@
+import { useApp } from '../../state/AppContext';
+import { useNewsCodes } from '../market/queries';
+import { newsCode,newsEquity } from '../market/assets';
 import { Headlines, NewsModes, type NewsView } from './Headlines';
 import { Input } from '../../components/ui/input';
 import { Table } from '../../components/ui/table';
@@ -83,16 +86,25 @@ export function DocDetail({ id, onClose }: { id: string; onClose: () => void }):
   </Modal>;
 }
 
-export function Documents(): React.ReactElement {
-  const [view, setView] = useState<NewsView>('market');
+export function Documents({initialCode=""}:{initialCode?:string}={}): React.ReactElement {
+  const {state}=useApp();
+  const [recent,setRecent]=useState<string[]>([]);
+  const [view, setView] = useState<NewsView>(initialCode?'stock':'market');
   const [topics,setTopics] = useState('');
   const [terms,setTerms] = useState('');
   const [allTerms,setAllTerms] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [code, setCode] = useState('');
-  const [codes, setCodes] = useState<string[]>([]);
-  const [catalogError, setCatalogError] = useState('');
+  const [draft, setDraft] = useState(initialCode);
+  const [code, setCode] = useState(initialCode);
+  const {data:codes=[],isLoading:loadingCodes,isError:catalogError,refetch:reloadCodes}=useNewsCodes(view==='stock');
   const [cursors, setCursors] = useState(['']);
+  const saved = useRef<Partial<Record<NewsView,{draft:string;code:string;terms:string;topics:string;allTerms:boolean;cursors:string[]}>>>({});
+  function switchMode(next:NewsView) {
+    if(next===view) return;
+    saved.current[view]={draft,code,topics,terms,allTerms,cursors};
+    const last=saved.current[next];
+    setDraft(last?.draft??''); setCode(last?.code??''); setTerms(last?.terms??''); setTopics(last?.topics??'');
+    setAllTerms(last?.allTerms??false); setCursors(last?.cursors??['']); setView(next); setSelected(''); setPage(undefined);
+  }
   const [page, setPage] = useState<DocPage>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -100,21 +112,10 @@ export function Documents(): React.ReactElement {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setCatalogError('');
-    pages<{ code: string }>('market-api/v1/news/securities', controller.signal, { dataset: 'main' }).then(data => {
-      const available = data.map(row => {
-        if (!row || typeof row.code !== 'string') throw new Error('Invalid security code');
-        return row.code;
-      }).filter(Boolean);
-      if (!controller.signal.aborted) setCodes(Array.from(new Set(available)));
-    }).catch(() => { if (!controller.signal.aborted) { setCodes([]); setCatalogError('证券目录暂时无法加载'); } });
-    return () => controller.abort();
-  }, [reload]);
-  useEffect(() => {
-    const controller = new AbortController();
     setPage(undefined);
     setLoading(true);
     setError('');
+    if(view==='stock' && !code){setLoading(false);return;}
     const query = new URLSearchParams({ dataset: 'main', limit: '20', cursor: cursors.at(-1)! });
     if (code) query.set('code', code);
     async function loadPage() {
@@ -140,42 +141,54 @@ export function Documents(): React.ReactElement {
     }).catch(() => { if (!controller.signal.aborted) setError('资讯暂时无法加载'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [cursors, code, reload, terms, allTerms]);
+  }, [cursors, code, reload, terms, allTerms, view]);
   const term = draft.trim().toUpperCase();
   const suggestions = codes.filter(value => value.includes(term)).slice(0, 40);
+  const equities=codes.filter(value=>value.slice(2)===term && newsEquity(value));
+  const selectedCode=equities.length===1 && !codes.includes(term)?equities[0]:term;
   function search(value: string) {
-    setView(value ? 'stock' : 'market');
+    if(value) setRecent(old=>[value,...old.filter(v=>v!==value)].slice(0,5));
     setCode(value);
     setCursors(['']);
     setPage(undefined);
     setSelected('');
   }
   return <>
-    <NewsModes view={view} select={next => { if (next !== view) { setDraft(''); setTerms(''); setTopics(''); search(''); setView(next); } } }/>
-    <SavedViews title="资讯视图" storageKey="fintech.news.views" value={{code,terms,allTerms}} valid={v => {const r=v as {code:string;terms:string;allTerms:boolean};return !!r && typeof r.code==='string' && typeof r.terms==='string' && typeof r.allTerms==='boolean';}}
-      load={value => { setDraft(value.code); setTerms(value.terms); setTopics(value.terms); setAllTerms(value.allTerms); search(value.code); }}/>
+    <NewsModes view={view} select={switchMode}/>
+    {view==='stock' && <div className="comparison-tools">
+      {loadingCodes && <small role="status">正在加载证券目录…</small>}
+      {Array.from(new Set([...recent,...state.watchlist.flatMap(id=>{
+        const key=newsCode(id);
+        return key && codes.includes(key)?[key]:[];
+      })])).map(value=><Button key={value} onClick={()=>{setDraft(value);search(value);}}>{recent.includes(value)?'最近':'自选'} · {value}</Button>)}
+    </div>}
+    <SavedViews title="资讯视图" storageKey="fintech.news.views" value={{view,code,terms,allTerms}} valid={v => {const r=v as {code:string;terms:string;allTerms:boolean};return !!r && typeof r.code==='string' && typeof r.terms==='string' && typeof r.allTerms==='boolean';}}
+      load={value => { switchMode(value.code || value.view==="stock"?"stock":"market"); setDraft(value.code); setTerms(value.terms); setTopics(value.terms); setAllTerms(value.allTerms); search(value.code); }}/>
     <div className="market-controls">
-      <form className="news-search-form" onSubmit={event => { event.preventDefault(); setTerms(topics); search(term); }}>
-        <Field label="证券代码"><Input type="search" list="news-security-codes" value={draft} onChange={event => setDraft(event.target.value)} /></Field>
+      <form className="news-search-form" onSubmit={event => { event.preventDefault(); setTerms(topics); setDraft(selectedCode);search(selectedCode); }}>
+        {view==='stock' && <Field label="证券代码"><Input required type="search" placeholder="如 SH600519" list="news-security-codes" value={draft} onChange={event => setDraft(event.target.value)} /></Field>}
         <datalist id="news-security-codes">{suggestions.map(value => <option key={value} value={value} />)}</datalist>
         <Field label="标题关键词"><Input value={topics} placeholder="多个词用逗号分隔" onChange={e=>setTopics(e.target.value)}/></Field>
-        <label><input type="checkbox" checked={allTerms} onChange={e=>{setAllTerms(e.target.checked);setCursors(['']);}}/>匹配全部关键词</label>
-        <Button type="submit" icon="search" variant="primary">搜索</Button>
-        {(code || draft || terms || topics) && <Button variant="ghost" onClick={() => { setDraft(''); setTerms(''); setTopics(''); search(''); }}>全部资料</Button>}
+        {topics.split(/[，,]/).filter(word=>word.trim()).length>1 && <label><input type="checkbox" checked={allTerms} onChange={e=>{setAllTerms(e.target.checked);setCursors(['']);}}/>匹配全部关键词</label>}
+        <Button type="submit" disabled={view==='stock' && loadingCodes && /^\d{6}$/.test(term)} icon="search" variant="primary">搜索</Button>
+        {(code || draft || terms || topics) && <Button variant="ghost" onClick={() => { setDraft(''); setTerms(''); setTopics(''); setAllTerms(false); search(''); }}>清空筛选</Button>}
       </form>
       <Button icon="refresh" busy={loading} onClick={() => setReload(value => value + 1)}>刷新</Button>
     </div>
-    {(error || catalogError) && <RetryNotice message={error || catalogError} onRetry={() => setReload(value => value + 1)}/>}
+    {(error || (view==="stock" && catalogError)) && <RetryNotice message={error || '证券目录暂时无法加载'} onRetry={() => {if(catalogError)void reloadCodes();setReload(value => value + 1);}}/>}
     {loading && <LoadingStatus message="正在加载资讯"/>}
-    <Headlines view={view} items={page?.items || []} code={code} open={setSelected}/>
+    {!loading && page && !page.items.length && <p role="status">没有匹配的资讯</p>}
+    <Headlines key={view+':'+code+':'+terms} view={view} items={page?.items || []} code={code} open={setSelected}/>
     {(view !== 'stock' || code) && (cursors.length > 1 || page?.next_cursor) && <div className="news-pagination"><span aria-label={`当前第 ${cursors.length} 页`}>{cursors.length}</span><div><Button disabled={cursors.length === 1} onClick={() => setCursors(value => value.slice(0, -1))}>上一页</Button><Button disabled={loading || !page?.next_cursor} onClick={() => page?.next_cursor && setCursors(value => [...value, page.next_cursor])}>下一页</Button></div></div>}
     {selected && <DocDetail key={selected} id={selected} onClose={() => setSelected('')} />}
   </>;
 }
 
 export type AssetStory = Pick<Doc,'date_known'|'record_id'|'business_date'|'title'>;
-export function AssetNews({ asset, onStories }: { asset: string; onStories?: (items:AssetStory[])=>void }): React.ReactElement | null {
-  const [rows, setRows] = useState<Pick<Doc, 'record_id' | 'business_date' | 'title'>[]>([]);
+export function AssetNews({ asset, windCode, onStories }: { asset: string; windCode?:string; onStories?: (items:AssetStory[])=>void }): React.ReactElement | null {
+  const [rows, setRows] = useState<AssetStory[]>([]);
+  const [more,setMore]=useState(false);
+  const code=newsCode(asset,windCode);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -191,6 +204,17 @@ export function AssetNews({ asset, onStories }: { asset: string; onStories?: (it
     return () => controller.abort();
   }, [asset, reload]);
   if (error) return <RetryNotice message={error} onRetry={() => setReload(value => value + 1)}/>;
-  if (!rows.length) return null;
-  return <Card title="相关资讯" className="asset-news-card"><ul className="asset-news-list">{rows.map(item => <li key={item.record_id}><button type="button" onClick={() => setSelected(item.record_id)}><strong>{item.title || '阅读资料'}</strong>{item.business_date && <time dateTime={item.business_date}>{item.business_date}</time>}<Icon name="chevron" size={15} /></button></li>)}</ul>{selected && <DocDetail id={selected} onClose={() => setSelected('')} />}</Card>;
+  if (!rows.length && !code) return null;
+  return <Card title="相关资讯" className="asset-news-card"
+    action={code && <Button variant="ghost" onClick={()=>setMore(true)}>更多资讯 · {code}</Button>}>
+    <ul className="asset-news-list">{rows.map((item,i)=><li key={item.record_id}>
+      {!!item.date_known && item.business_date && (!rows[i-1]?.date_known || rows[i-1].business_date!==item.business_date) &&
+        <time dateTime={item.business_date}>{item.business_date}</time>}
+      <button type="button" onClick={()=>setSelected(item.record_id)}>
+        <strong>{item.title || '阅读资料'}</strong><Icon name="chevron" size={15}/>
+      </button>
+    </li>)}</ul>
+    {selected && <DocDetail id={selected} onClose={()=>setSelected('')}/>}
+    {more && <Modal wide title={asset+' · 资讯'} onClose={()=>setMore(false)}><Documents initialCode={code}/></Modal>}
+  </Card>;
 }

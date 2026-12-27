@@ -30,6 +30,8 @@ export const featureLabels: Record<string, string> = {
   vix: '波动率指数 VIX', breadth_x12: '指标 X12', breadth_x13: '指标 X13',
   cpi_yoy: 'CPI 同比', ppi_yoy: 'PPI 同比', m1_yoy: 'M1 同比', m2_yoy: 'M2 同比',
   sentiment_score: '舆情得分', sentiment_volume: '舆情量', sentiment_volume_anomaly: '舆情量异常度',
+  news_tone_5d: '新闻 · 5 日情绪', news_tone_20d: '新闻 · 20 日情绪', wechat_tone_20d: '公众号 · 20 日情绪',
+  news_coverage_5d: '新闻 · 5 日覆盖率', wechat_coverage_20d: '公众号 · 20 日覆盖率',
   yield_change_1d: '10 年期收益率单日下降值', yield_momentum_5d: '10 年期收益率 5 日下降值',
   yield_momentum_20d: '10 年期收益率 20 日下降值', yield_volatility_20d: '收益率变动 20 日年化波动率',
   yield_ma_deviation_20d: '20 日均值减当前收益率', yield_drawdown_60d: '60 日最高收益率减当前值',
@@ -104,7 +106,8 @@ export type Observation = { business_date: string; features: Record<string, numb
 export type Snapshot = { sessionId: string; rows: Prediction[]; observations: Observation[] };
 // A price level is not a return. New model features default to the API's own units.
 const ratioFeatures = new Set(['return_1d', 'momentum_5d', 'momentum_20d', 'volatility_20d', 'ma_deviation_20d', 'drawdown_60d',
-  'momentum_20d_csi500', 'volatility_20d_csi500', 'momentum_20d_chinext', 'reversal_5d', 'spread_20d']);
+  'momentum_20d_csi500', 'volatility_20d_csi500', 'momentum_20d_chinext', 'reversal_5d', 'spread_20d',
+  'news_coverage_5d', 'wechat_coverage_20d']);
 export const isPercentFeature = (key: string) => ratioFeatures.has(key);
 export const featureTitle = (key: string) => {
   if (Object.hasOwn(featureLabels, key)) return featureLabels[key];

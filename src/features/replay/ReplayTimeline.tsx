@@ -1,7 +1,7 @@
 import React, {useEffect, useRef} from 'react';
 import Highcharts from 'highcharts/highstock.js';
 import {CHART_COLORS, STATE_COLORS} from '../../styles/palette';
-import {featureLabels, featureTitle, timelineDays, type Observation, type Prediction} from './model';
+import {featureTitle, isPercentFeature, timelineDays, type Observation, type Prediction} from './model';
 
 type Props = {
   rows: Prediction[];
@@ -27,7 +27,7 @@ export function ReplayTimeline({rows,observations,metric,date,onPick}:Props) {
       yAxis:[
         {visible:prices,title:{text:'收盘'},height:indicator?'51%':'85%',gridLineDashStyle:'ShortDot'},
         {visible:false,top:indicator?'55%':'90%',height:'7%',min:0,max:1,offset:0},
-        {visible:indicator,title:{text:Object.hasOwn(featureLabels,metric)?'%':featureTitle(metric)},top:prices?'68%':'0%',height:prices?'32%':'100%',offset:0,gridLineDashStyle:'ShortDot'}
+        {visible:indicator,title:{text:isPercentFeature(metric)?'%':featureTitle(metric)},top:prices?'68%':'0%',height:prices?'32%':'100%',offset:0,gridLineDashStyle:'ShortDot'}
       ],
       tooltip:{shared:true,split:false,animation:false},
       plotOptions:{series:{animation:false,cursor:'pointer',point:{events:{
@@ -38,7 +38,7 @@ export function ReplayTimeline({rows,observations,metric,date,onPick}:Props) {
         {type:'column',name:'市场状态',yAxis:1,groupPadding:0,pointPadding:0,borderWidth:0,
           tooltip:{pointFormat:'市场状态 · {point.name}<br/>'},data:[]},
         {type:'line',name:featureTitle(metric),yAxis:2,color:CHART_COLORS[1],data:[],
-          tooltip:{valueDecimals:Object.hasOwn(featureLabels,metric)?2:6,valueSuffix:Object.hasOwn(featureLabels,metric)?'%':''}}
+          tooltip:{valueDecimals:isPercentFeature(metric)?2:6,valueSuffix:isPercentFeature(metric)?'%':''}}
       ]
     });
     chart.current=instance;
@@ -49,7 +49,7 @@ export function ReplayTimeline({rows,observations,metric,date,onPick}:Props) {
     const instance=chart.current;
     if(!instance)return;
     const points=timelineDays(rows,observations);
-    const scale=Object.hasOwn(featureLabels,metric)?100:1;
+    const scale=isPercentFeature(metric)?100:1;
     const axis=instance.xAxis[0];
     const i=points.findIndex(p=>p.day===date);
     axis.update({categories:points.map(p=>p.day),plotLines:i<0?[]:[

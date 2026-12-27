@@ -163,6 +163,21 @@ test('all model features are retained and levels are not formatted as returns', 
   assert.equal(replay.isPercentFeature('momentum_20d'),true);
 });
 
+test('replay keeps legacy sentiment labels and formats only text coverage as a percentage', () => {
+  for (const [key, label, percent] of [
+    ['sentiment_score', '舆情得分', false],
+    ['sentiment_volume_anomaly', '舆情量异常度', false],
+    ['news_tone_5d', '新闻 · 5 日情绪', false],
+    ['news_tone_20d', '新闻 · 20 日情绪', false],
+    ['wechat_tone_20d', '公众号 · 20 日情绪', false],
+    ['news_coverage_5d', '新闻 · 5 日覆盖率', true],
+    ['wechat_coverage_20d', '公众号 · 20 日覆盖率', true],
+  ]) {
+    assert.equal(replay.featureTitle(key), label);
+    assert.equal(replay.isPercentFeature(key), percent);
+  }
+});
+
 test('replay aliases are for display only and never reorder model outputs', () => {
   const momentum = ['高动量状态', '低动量状态', '中动量状态'];
   assert.deepEqual(momentum.map(replay.regimeName), ['牛市', '熊市', '震荡']);

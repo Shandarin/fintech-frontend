@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, FileDown } from 'lucide-react';
 import { Badge, Button, Card, Field, Info, SearchBox } from '../../components/ui';
 import { NativeSelect } from '../../components/ui/native-select';
@@ -139,6 +139,20 @@ function TracePanel({run,params}:{run:Run;params:URLSearchParams}) {
   const date=params.get('date') || session.end_date, event=params.get('event') || '', feature=params.get('feature') || '';
   const query=new URLSearchParams({session_id:session.session_id,...(event?{event_id:event}:{date})});
   if(feature) query.set('feature',feature);
+  // The keyed request remounts the list. Keep its position without scrolling the page.
+  const listScroll=useRef(0);
+  const revealFeature=useCallback((list:HTMLDivElement|null)=>{
+    if(!list) return;
+    list.scrollTop=listScroll.current;
+    const active=list.querySelector('a[aria-current="true"]');
+    if(active) {
+      const box=list.getBoundingClientRect(), row=active.getBoundingClientRect();
+      if(row.top<box.top || row.bottom>box.bottom) {
+        list.scrollTop+=(row.top+row.bottom-box.top-box.bottom)/2;
+      }
+    }
+    return ()=>{listScroll.current=list.scrollTop;};
+  },[]);
   return <>
     <div className="ev-line ev-pick">
       <Field label="观测日"><Input type="date" min={session.start_date} max={session.end_date} value={date} onChange={e=>{
@@ -169,7 +183,7 @@ function TracePanel({run,params}:{run:Run;params:URLSearchParams}) {
         </Card>
         <div className="ev-trace">
           <Card title="模型输入" subtitle="选择一个特征，查看其可核验的窗口来源。空值表示没有保存。">
-            <div className="ev-list">{Object.entries(trace.features).map(([name,value])=>
+            <div className="ev-list" ref={revealFeature}>{Object.entries(trace.features).map(([name,value])=>
               <a key={name} aria-current={feature===name?'true':undefined} href={evidenceLink(session,'trace',date,trace.event_id,name)}>
                 <span>{featureTitle(name)}</span><b title={value===null?'':String(value)}>{num(value)}</b></a>)}</div>
           </Card>

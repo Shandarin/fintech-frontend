@@ -7,7 +7,7 @@ import { useApp } from '../state/AppContext';
 import { Brand, Icon } from './Icon';
 import { IconButton, Modal, SearchBox } from './ui';
 import { DATA_PAGES, NAV, SEARCH_DESTINATIONS } from '../config/navigation';
-import { searchAssets } from '../features/market/assets';
+import { assetLabel, searchAssets } from '../features/market/assets';
 import { useSearchAssets } from '../features/market/queries';
 
 const navLinks = NAV.map(n => ({ ...n, href: `#/${n.route}` }));
@@ -53,7 +53,8 @@ function CommandSearch({ onClose, recent }: { recent:string[]; onClose: () => vo
     if (!typing && index < 0) return;
     if (typing && event.key === 'Enter') {
       event.preventDefault();
-      links[0].click();
+      if(/^\d+$/.test(term) && matches.filter(a=>a.code?.split('.')[0]===term || a.id===term).length>1)links[0].focus();
+      else links[0].click();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const next = event.key === 'ArrowDown' ? index + 1 : typing ? links.length - 1 : index - 1;
@@ -66,9 +67,9 @@ function CommandSearch({ onClose, recent }: { recent:string[]; onClose: () => vo
     <div className="workbench-command" onKeyDown={navigateResults}>
       <SearchBox inputRef={input} value={query} onChange={setQuery} placeholder="资产名称、代码或功能"/>
       <div ref={results} className="command-results">
-        {matches.length > 0 && <><h3>资产</h3>{matches.map(({id,code,name,group}) =>
-          <a key={id} href={`#/data?tab=history&asset=${encodeURIComponent(id)}`} onClick={followResult}>
-            <Icon name="chart" size={16}/><span>{id}{name && name !== id && name !== code && ' · ' + name}{code && code !== id && ' · ' + code}{group && " · "+group}</span><Icon name="arrow" size={14}/>
+        {matches.length > 0 && <><h3>资产</h3>{matches.map(item =>
+          <a key={item.id} href={`#/data?tab=history&asset=${encodeURIComponent(item.id)}`} onClick={followResult}>
+            <Icon name="chart" size={16}/><span>{assetLabel(item)}</span><Icon name="arrow" size={14}/>
           </a>
         )}</>}
         {destinations.length > 0 && <>{destinations.map((n,i) => <React.Fragment key={n.href}>
@@ -94,6 +95,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [recent,setRecent] = useState<string[]>([]);
   const [dataLink, setDataLink] = useState(currentDataLink);
   const current = app.route === 'data' ? dataLink : `#/${app.route}`;
+  const inMore = !quickLinks.some(n=>n.href===current);
   const currentName = primaryLinks.find(n => n.href === current)?.name || NAV.find(n => n.route === app.route)?.name;
   const toolIsActive = tools.some(n => n.href === current);
   const shortcut = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
@@ -107,7 +109,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       }
     }
     function onNavigate() {
-      const href = location.hash.split('&')[0];
+      const [path, params] = location.hash.split('?');
+      const tab = new URLSearchParams(params).get('tab');
+      const href = path==='#/data' && tab ? path+'?tab='+tab : path;
       const page = SEARCH_DESTINATIONS.find(n => n.href === (href==='#/data'?'#/data?tab=history':href));
       if (page) setRecent(old => [page.href, ...old.filter(item => item !== page.href)].slice(0,3));
       setDataLink(currentDataLink());
@@ -157,18 +161,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <nav className="mobile-quick" aria-label="常用导航">
         {quickLinks.map(n => <a key={n.href} href={n.href} aria-current={n.href===current?'page':undefined}>{n.route==='overview'?'总览':n.name}</a>)}
-        <button type="button" aria-expanded={overlay==='navigation'} aria-controls="mobile-navigation" aria-haspopup="dialog" onClick={()=>setOverlay('navigation')}>更多 <Icon name="down" size={12}/></button>
+        <button type="button" aria-current={inMore?'page':undefined} aria-expanded={overlay==='navigation'} aria-label={inMore?'更多 · '+currentName:'更多'} aria-controls="mobile-navigation" aria-haspopup="dialog" onClick={()=>setOverlay('navigation')}>{inMore?currentName:'更多'} <Icon name="down" size={12}/></button>
       </nav>
     </header>
     <div className="workbench-body">
       <aside className="workbench-rail">
         <nav className="workbench-primary" aria-label="主要导航">
           <div className="workbench-nav-group">
-            {primaryLinks.map(n => <React.Fragment key={n.href}>
-            {(n.route==='overview' || n.route==='features') && <small>{n.route==='overview'?'看市场':'做研究'}</small>}
-            <a href={n.href} key={n.href} title={n.name} aria-current={n.href === current ? 'page' : undefined}>
-              <Icon name={n.icon} size={15}/><span>{n.name}</span>
-            </a></React.Fragment>)}
+            {primaryLinks.map(n => (
+              <a href={n.href} key={n.href} title={n.name} aria-current={n.href === current ? 'page' : undefined}>
+                <Icon name={n.icon} size={15}/><span>{n.name}</span>
+              </a>
+            ))}
           </div>
           <div className="workbench-nav-tools">
             <Menu.Root open={toolsOpen} onOpenChange={setToolsOpen} modal={false}>

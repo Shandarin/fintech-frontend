@@ -47,6 +47,10 @@ export default function Api() {
   const [route,params]=path.split('?');
   const query=new URLSearchParams(params);
   const endpoint=ENDPOINTS.find(e=>base===e.base && route===e.path.split('?')[0] && method==='GET');
+  function choose(item:Endpoint) {
+    setAdvanced(false);setBase(item.base);setPath(item.path);
+    setMethod('GET');setPayload('');clearResult();
+  }
   function parameter(key:string,value:string) {
     if(value || key==='limit') query.set(key,value);
     else query.delete(key);
@@ -71,10 +75,19 @@ export default function Api() {
   };
   const responseText = result && hasContent(result.body) ? JSON.stringify(result.body,null,2) : '';
   return <>
-    <PageHead title="API 访问" actions={<Info label="请求说明">请求直接发送至所填服务地址；接口响应由服务端决定。请勿在公开配置中填写密钥。</Info>}/>
+    <PageHead title="API 访问" actions={<Info label="请求说明">请求直接发送至所填服务地址。请勿在公开配置中填写密钥。</Info>}/>
     <div className="api-console-layout">
+      <div className="api-picker">
+        <Field label="接口"><NativeSelect disabled={busy} value={endpoint?.label??''} onChange={e=>{
+          const item=ENDPOINTS.find(item=>item.label===e.target.value);
+          if(item)choose(item);
+        }}>
+          {!endpoint && <option value="" disabled>自定义请求</option>}
+          {ENDPOINTS.map(item=><option key={item.label}>{item.label}</option>)}
+        </NativeSelect></Field>
+      </div>
       <Card title="接口目录" className="api-catalog"><div className="api-catalog-list">
-        {ENDPOINTS.map(endpoint => <button type="button" key={endpoint.base+endpoint.path} disabled={busy} className={base===endpoint.base && route===endpoint.path.split('?')[0] && method==='GET' ? 'active' : ''} onClick={() => {setAdvanced(false);setBase(endpoint.base);setPath(endpoint.path);setMethod('GET');setPayload('');clearResult();}}>
+        {ENDPOINTS.map(endpoint => <button type="button" key={endpoint.base+endpoint.path} disabled={busy} className={base===endpoint.base && route===endpoint.path.split('?')[0] && method==='GET' ? 'active' : ''} onClick={()=>choose(endpoint)}>
           <span className="api-method">GET</span><span>{endpoint.label}</span><Icon name="chevron" size={14}/>
         </button>)}
       </div></Card>
@@ -100,7 +113,7 @@ export default function Api() {
           <div className="api-request-actions"><Button type="submit" variant="primary" icon="play" busy={busy} disabled={busy || !base.trim() || !path.trim()}>发送请求</Button></div>
         </form></Card>
         {error && <Notice tone="warning">{error}</Notice>}
-        {result && <div className="api-response-status" role="status"><Badge tone={result.status >= 200 && result.status < 300 ? 'green' : 'red'}>HTTP {result.status}</Badge><span>{result.duration.toLocaleString()} ms</span>{responseText && <Button variant="ghost" icon="download" onClick={() => downloadFile('api-response.json',responseText,'application/json')}>导出响应</Button>}</div>}
+        {result && <div className="api-response-status" role="status"><Badge tone={result.status >= 200 && result.status < 300 ? 'green' : 'red'}>HTTP {result.status}</Badge><span>{result.duration.toLocaleString()} ms</span>{!responseText && <span>无响应内容</span>}{responseText && <Button variant="ghost" icon="download" onClick={() => downloadFile('api-response.json',responseText,'application/json')}>导出响应</Button>}</div>}
         {responseText && <Card title="响应" action={<CopyButton value={responseText} label="复制响应"/>}><pre className="code-block api-response-code">{responseText}</pre></Card>}
       </div>
     </div>

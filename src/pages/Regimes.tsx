@@ -23,7 +23,7 @@ export default function Regimes(): React.ReactElement {
     if (next === '历史回放') params.delete('tab');
     else params.set('tab', next === '研究证据' ? 'evidence' : next === '状态热力图' ? 'states' : 'model');
     const nextHash = '#/regimes' + (params.size ? '?' + params : '');
-    history.replaceState(history.state, '', nextHash);
+    location.hash = nextHash;
     setSection(next);
   }
   return <>

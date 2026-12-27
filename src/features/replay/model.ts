@@ -246,3 +246,7 @@ export function modelLabel(model:Model,options:Model[]) {
   const unique=peers.filter(m=>m.model_id.endsWith(suffix)).length===1;
   return [model.asset_id,model.training_end,peers.length>1?(unique?suffix:model.model_id):''].filter(Boolean).join(' · ');
 }
+
+export function sessionLabel(item:Session) {
+  return item.start_date.slice(2)+' 至 '+item.end_date.slice(2)+' · '+item.session_id.slice(-6);
+}

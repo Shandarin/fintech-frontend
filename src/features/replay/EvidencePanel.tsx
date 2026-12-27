@@ -9,7 +9,7 @@ import { downloadFile } from '../../lib/files';
 import { isDate } from '../../lib/validation';
 import { pages } from '../../services/pagedApi';
 import { read } from '../../services/replay';
-import { modelLabel, modelFrom, sessionFrom, latestReplay, statusTitle, featureTitle, regimeName, regimeProbability } from './model';
+import { sessionLabel, modelLabel, modelFrom, sessionFrom, latestReplay, statusTitle, featureTitle, regimeName, regimeProbability } from './model';
 import { type Feature, evidenceLink, parseCatalog, parseReport, parseSequences, parseTrace, type Run } from './evidence';
 
 const labelRate = (v:number|null) => v===null ? '—' : regimeProbability(v,2);
@@ -65,28 +65,33 @@ export function ModelFeatures({model,session}:{model:Run['model'];session?:Run['
 }
 
 function CatalogPanel({run}:{run:Run}) {
-  const [query,search]=useState('');
-  const [gaps,setGaps]=useState(false);
   const {session}=run;
+  const previous=history.state?.catalogFilter;
+  const restore=previous?.session===session.session_id;
+  const [query,search]=useState<string>(restore?previous.query:'');
+  const [gaps,setGaps]=useState<boolean>(restore?previous.gaps:false);
+  function rememberFilter(){
+    history.replaceState({...history.state,searchReturn:globalThis.scrollY,catalogFilter:{query,gaps,session:session.session_id}},'');
+  }
   return <Fetch title="特征目录" load={signal=>catalog(run,signal)}>{data=>{
     const shown=data.items.filter(f=>(!gaps||f.missing) &&
       [featureTitle(f.name),f.name,f.group,f.formula,...f.inputs].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
     return <Card title={'特征目录 · '+data.items.length+' 项'} action={<Save name={'catalog-'+data.session_id} data={data}/>}>
       <div className="ev-line">
         <SearchBox value={query} onChange={search} placeholder="名称、公式或输入来源"/>
-        <label><input type="checkbox" checked={gaps} onChange={e=>setGaps(e.target.checked)}/> 仅看缺失</label>
+        <label><input type="checkbox" checked={gaps} onChange={e=>setGaps(e.target.checked)}/> 仅看缺失</label><small>当前目录 {shown.length} / {data.items.length} 项</small>
         <span className="ev-push">已保存 {data.observations} / {data.expected_results} 日　模型输入 {run.model.feature_names.length} 列</span>
       </div>
       {!shown.length && <p className="ev-note">没有符合条件的特征</p>}
       <div className="feature-catalog">
         {shown.map(f=><details key={f.name}>
-          <summary><b>{featureTitle(f.name)}</b><span>覆盖 {data.observations?labelRate(f.valid/data.observations):'—'}</span>
+          <summary><b>{featureTitle(f.name)}</b><span>覆盖 {data.observations?labelRate(f.valid/data.observations):'—'} · {f.valid}/{data.observations} 日</span>
             <span className={f.missing?'negative':''}>缺失 {f.missing}</span></summary>
           <div><code>{f.name}</code> · 模型列 #{f.positions.join(' · ')} {f.group && (categoryNames.get(f.group)??f.group)}
             <p>{f.formula || '未提供公式'} {f.window ? ' · 窗口 '+f.window : ''}</p>
             {!!f.inputs.length && <p>输入 · {f.inputs.join(' · ')}</p>}
             <span>有效 {f.valid} 日 {f.first_date && f.last_date && f.first_date+' 至 '+f.last_date}</span>
-            {f.last_date && <a className="text-link" href={evidenceLink(session,'trace',f.last_date,'',f.name)}>查来源</a>}
+            {f.last_date && <a className="text-link" onClick={rememberFilter} href={evidenceLink(session,'trace',f.last_date,'',f.name)}>查来源</a>}
           </div>
         </details>)}
       </div>
@@ -158,7 +163,7 @@ function CepPanel({run}:{run:Run}) {
           <a className="text-link" href={'#/regimes?'+new URLSearchParams({model:session.model_id,session:session.session_id,date:item.business_date})}>当日回放</a>
           {item.steps.map((s,i)=><div key={s.event_id}>
             {i>0 && <ArrowRight size={14}/>}
-            <a href={evidenceLink(session,'trace',s.business_date,s.event_id)}>
+            <a onClick={()=>history.replaceState({...history.state,searchReturn:globalThis.scrollY},'')} href={evidenceLink(session,'trace',s.business_date,s.event_id)}>
               <time>{s.business_date}</time><b>{s.title}</b>
               <small title={s.metric}>{s.condition}</small>
               <small title={s.previous+' → '+s.value}>{s.metric==='state_id' ? [s.previous,s.value].map(n=>regimeName(run.model.state_names?.[n])||String(n)).join(' → ') : num(s.previous)+' → '+num(s.value)}</small>
@@ -169,7 +174,7 @@ function CepPanel({run}:{run:Run}) {
   </Card>;
 }
 const matchName:Record<string,string>={snapshot:'冻结快照',current_verified:'与现版本核对',frozen_record:'冻结记录号',aligned_value:'对齐值相同'};
-function TracePanel({run,params}:{run:Run;params:URLSearchParams}) {
+function TracePanel({run,params,select}:{run:Run;params:URLSearchParams;select:(hash:string)=>void}) {
   const {session,model}=run;
   const date=params.get('date') || session.end_date, event=params.get('event') || '', feature=params.get('feature') || '';
   const query=new URLSearchParams({session_id:session.session_id,...(event?{event_id:event}:{date})});
@@ -190,10 +195,10 @@ function TracePanel({run,params}:{run:Run;params:URLSearchParams}) {
   },[]);
   return <>
     <div className="ev-line ev-pick">
-      <Field label="观测日"><Input type="date" min={session.start_date} max={session.end_date} value={date} onChange={e=>{
-        if(isDate(e.target.value)) location.hash=evidenceLink(session,'trace',e.target.value,'',feature);
+      <Field label="交易日"><Input type="date" min={session.start_date} max={session.end_date} value={date} onChange={e=>{
+        if(isDate(e.target.value)) select(evidenceLink(session,'trace',e.target.value,'',feature));
       }}/></Field>
-      <Field label="追溯范围"><NativeSelect value={feature} onChange={e=>{location.hash=evidenceLink(session,'trace',date,event,e.target.value);}}>
+      <Field label="追溯范围"><NativeSelect value={feature} onChange={e=>{select(evidenceLink(session,'trace',date,event,e.target.value));}}>
         <option value="">当日全部输入</option>
         {[...new Set(model.feature_names)].map(name=><option key={name} value={name}>{featureTitle(name)}</option>)}
       </NativeSelect></Field>
@@ -227,7 +232,7 @@ function TracePanel({run,params}:{run:Run;params:URLSearchParams}) {
           {feature && !trace.sources.length && <p className="ev-note">此特征没有可追溯的原始记录</p>}
           {feature && !!trace.sources.length && <Card title={(feature?featureTitle(feature):'源记录')+' · '+trace.sources.length+' 条'}
             subtitle="对齐值相同表示当前记录与快照数值相符。缺少原记录号时无法确认历史修订版。可用时间只显示有依据的时点。">
-            <div className="ev-list">{trace.sources.map((s,i)=><details key={i} open={i===0} className="ev-source">
+            <div className="ev-list">{trace.sources.map((s,i)=><details key={i} className="ev-source">
               <summary><time>{s.business_date}</time>　<b>{s.entity_id}</b>　{s.value}　<Badge>{matchName[s.match] || s.match}</Badge></summary>
               <dl className="key-values">
                 {([['来源',s.domain+' · '+s.metric],['记录号',s.record_id],['原件位置',s.source_locator],['批次',s.batch_id],['版本',s.revision],
@@ -263,6 +268,10 @@ export default function Evidence() {
     window.addEventListener('hashchange',change);
     return ()=>window.removeEventListener('hashchange',change);
   },[]);
+  function select(hash:string) {
+    history.replaceState(history.state,'',hash);
+    update(hash);
+  }
   const params=new URLSearchParams(hash.split('?')[1]);
   const id=params.get('session'), model=params.get('model');
   const view=views.find(v=>v[0]===params.get('view'))?.[0] || 'catalog';
@@ -275,17 +284,17 @@ export default function Evidence() {
       <div className="ev-line ev-filter">
         <Field label="研究标的与版本"><NativeSelect value={run?.model.model_id||''} onChange={e=>{
           const next=choices.find(r=>r.model.model_id===e.target.value);
-          if(next) location.hash=evidenceLink(next.session,view);
+          if(next) select(evidenceLink(next.session,view));
         }}>
           {!run && <option value="" disabled>选择模型</option>}
           {models.map(m=>
             <option key={m.model_id} value={m.model_id}>{modelLabel(m,models)}</option>)}
         </NativeSelect></Field>
-        {run && <Field label="回放记录"><NativeSelect value={run.session.session_id} onChange={e=>{
+        {run && <Field label="回放记录"><NativeSelect title={statusTitle(run.session.status)} value={run.session.session_id} onChange={e=>{
           const next=variants.find(r=>r.session.session_id===e.target.value);
-          if(next) location.hash=evidenceLink(next.session,view);
+          if(next) select(evidenceLink(next.session,view));
         }}>{choices.filter(r=>r.model.model_id===run.model.model_id).map(({session:s})=>
-          <option key={s.session_id} value={s.session_id}>{s.start_date} — {s.end_date} · {statusTitle(s.status)} · {s.session_id.slice(-6)}</option>)}
+          <option key={s.session_id} value={s.session_id}>{sessionLabel(s)}</option>)}
         </NativeSelect></Field>}
         {run && <details><summary>模型与会话标识</summary><code>{run.model.model_id} · {run.model.feature_version} · {run.session.session_id}</code></details>}
       </div>
@@ -294,7 +303,7 @@ export default function Evidence() {
         <nav aria-label="研究证据" className="ev-nav">{views.map(([key,label])=>
           <a key={key} aria-current={key===view?'page':undefined} href={evidenceLink(run.session,key,params.get('date')||'')}>{label}</a>)}</nav>
         <div className="ev-group" key={run.session.session_id}>
-          {view==='catalog'?<CatalogPanel run={run}/>:view==='impact'?<ImpactPanel run={run}/>:view==='cep'?<CepPanel run={run}/>:<TracePanel run={run} params={params}/>}
+          {view==='catalog'?<CatalogPanel run={run}/>:view==='impact'?<ImpactPanel run={run}/>:view==='cep'?<CepPanel run={run}/>:<TracePanel run={run} params={params} select={select}/>}
         </div>
       </>}
     </>;

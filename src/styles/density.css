@@ -129,7 +129,7 @@ body { color: var(--ink); }
 .directory-tools a > span { white-space: nowrap; }
 
 /* Market, research and administrative workspaces: decrease navigation/filter chrome. */
-.market-section { margin-top: 14px; }
+
 .market-controls, .calendar-controls { gap: 10px; margin-bottom: 13px; }
 .market-control-fields { gap: 10px; }
 .market-layout { grid-template-columns: 224px minmax(0, 1fr); gap: 14px; }

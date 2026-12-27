@@ -82,17 +82,17 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
   info.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait();assert(!doc.querySelector('[role="tooltip"]'));
  });
  await check('Destructive API request cannot run before confirmation',async()=>{
-  await go('api');byText('summary','高级选项').click();await wait();setValue(doc.querySelector('select'),'DELETE');await wait();const before=requests.filter(r=>r.method!=='GET').length;
+  await go('api');byText('summary','高级选项').click();await wait();setValue(doc.querySelector('select[aria-label="HTTP 方法"]'),'DELETE');await wait();const before=requests.filter(r=>r.method!=='GET').length;
   byText('button','发送请求').click();await wait();assert(doc.querySelector('[role="dialog"]').textContent.includes('可能无法撤销'));assert.equal(requests.filter(r=>r.method!=='GET').length,before);
   byText('[role="dialog"] button','取消').click();await wait();assert.equal(requests.filter(r=>r.method!=='GET').length,before);
  });
  await check('Invalid JSON reveals a usable error and sends nothing',async()=>{
-  setValue(doc.querySelector('select'),'POST');await wait();setValue(doc.querySelector('textarea'),'{invalid');await wait();
+  setValue(doc.querySelector('select[aria-label="HTTP 方法"]'),'POST');await wait();setValue(doc.querySelector('textarea'),'{invalid');await wait();
   byText('button','发送请求').click();await wait();byText('[role="dialog"] button','确认发送').click();await wait();
   assert(!doc.querySelector('[role="dialog"]'));assert(doc.querySelector('[role="alert"]').textContent.includes('有效的 JSON'));assert.equal(requests.filter(r=>r.method!=='GET').length,0);
  });
  await check('Empty response hides the response card and reports HTTP status',async()=>{
-  setValue(doc.querySelector('select'),'GET');await wait();byText('button','发送请求').click();await wait();
+  setValue(doc.querySelector('select[aria-label="HTTP 方法"]'),'GET');await wait();byText('button','发送请求').click();await wait();
   assert(doc.querySelector('.api-response-status').textContent.includes('HTTP 200'));assert(!byText('h3','响应'));
  });
  await check('API errors preserve retry actions without synthesizing output',async()=>{

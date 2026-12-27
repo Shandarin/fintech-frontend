@@ -1,3 +1,4 @@
+import { LoginButton } from '../components/AccountPanel';
 import { board } from '../features/dashboard/grid';
 import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
@@ -65,14 +66,16 @@ export default function Overview(): React.ReactElement {
   const catalog=assets?.filter(row=>row.metric==='close').map(row=>row.id)??[];
   const [query, setQuery] = useState('');
   const grid=useBoard();
+  const [beforeAdd,setBeforeAdd]=useState<typeof grid.current>();
   const {editing}=grid;
   const widgets=grid.current.ids;
   const performanceEnabled=widgets.includes('performance');
-  const guestCards=!user && (widgets.includes('monitoring')||widgets.includes('realtime-watchlist'));
+  const guestCards=widgets.includes('index-returns');
   const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(performanceEnabled || guestCards ? DEFAULT_BENCHMARKS : [])])], [benchmarks, performanceEnabled, guestCards]);
   const toggleBenchmark = (name: string) => update(s => ({ ...s, benchmarks: s.benchmarks.includes(name) ? s.benchmarks.filter(id => id !== name) : [...s.benchmarks, name] }));
-  const market=useRealtimeMarket(!!user && (widgets.includes('realtime-watchlist') || widgets.includes('intraday')),widgets.includes('intraday'));
-  const savedCloses=state.watchlist.filter(id=>!market.watch.includes(id));
+  const hasMarket=!!user?.permissions.includes('market:read');
+  const market=useRealtimeMarket(hasMarket && (widgets.includes('realtime-watchlist') || widgets.includes('intraday')),widgets.includes('intraday'));
+  const savedCloses=!hasMarket?state.watchlist:state.watchlist.filter(id=>!market.watch.includes(id));
   const [resetOpen, setResetOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [quotes, setQuotes] = useState<Record<string, Price[]>>({});
@@ -201,10 +204,10 @@ export default function Overview(): React.ReactElement {
     return Boolean((showLatest && todayByAsset[asset]) || historyByAsset[asset]?.rows.length);
   };
   const cardVisible: Record<DashboardWidgetId, boolean> = {
-    monitoring:!!user || !widgets.includes("realtime-watchlist") || !!state.watchlist.length, benchmarks: true, performance: chart.series.length > 0,
+    'index-returns':true, monitoring:!!user, benchmarks: true, performance: chart.series.length > 0,
     'regime-a-share': regimeVisible('regime-a-share'), 'regime-bond': regimeVisible('regime-bond'),
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
-    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:!!user?.permissions.includes('market:read'),
+    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':!!user || !!state.watchlist.length, intraday:true,
   };
   const visible = editing ? widgets : widgets.filter(id => cardVisible[id]);
   const defaults=DEFAULT_BENCHMARKS.filter(name=>quotes[name]?.length);
@@ -231,24 +234,28 @@ export default function Overview(): React.ReactElement {
           <p className="board-preview">{loadingDashboard?'正在加载…':'数据可用时显示此卡片'}</p>
         </DashboardWidget>;
         switch (id) {
-          case 'monitoring': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="指数涨跌">{guestList()}</DashboardWidget>;
+          case 'index-returns': return <DashboardWidget key={id} {...frameProps(id)}>{guestList()}</DashboardWidget>;
+          case 'monitoring':
             return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
-          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title={state.watchlist.length?'我的自选':'指数涨跌'} action={<a className="text-link" href="#/watchlist">管理自选</a>}>{state.watchlist.length?<SavedCloses ids={state.watchlist}/>:guestList()}</DashboardWidget>;
-            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={!!state.watchlist.length && <AddWatchlist market={market}/>}>
-              {(market.watch.length>0 || !state.watchlist.length) && <RealtimeWatchlist market={market}/>}
+          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={<a className="text-link" href="#/watchlist">管理自选</a>}><SavedCloses ids={state.watchlist}/></DashboardWidget>;
+            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && !!state.watchlist.length && <AddWatchlist market={market}/>}>
+              {!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:(market.watch.length>0 || !state.watchlist.length) && <RealtimeWatchlist market={market}/>}
               {!!savedCloses.length && <SavedCloses ids={savedCloses}/>}
             </DashboardWidget>;
-          case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}><IntradayWidget market={market}/></DashboardWidget>;
+          case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}>{!user?<LoginButton>登录查看分时行情</LoginButton>:user.permissions.includes("market:read")?<IntradayWidget market={market}/>:<p>当前账号没有分时行情权限</p>}</DashboardWidget>;
           case 'benchmarks': return <DashboardWidget key={id} {...frameProps(id)} span={benchmarkSpan(available.length)} action={<>{timestamp && <time className="dashboard-asof" dateTime={timestamp}>{timestamp}</time>}<IconButton icon="plus" label="编辑指数行情" onClick={() => setBenchmarkEditor(true)}/></>}>
             {!available.length && !loadingDashboard && <Button variant="ghost" icon="plus" onClick={()=>setBenchmarkEditor(true)}>选择指数</Button>}
             <div className="benchmark-strip" style={{ '--benchmark-columns': Math.max(1, Math.min(available.length, 6)) } as React.CSSProperties}>{available.map(name => {
               const rows = quotes[name], last = rows.at(-1)!, change = closeReturn(rows);
               const hasChange = change !== null;
+              const base=Number(rows.at(-6)?.value);
+              const five=base>0 && last.value!=null?Number(last.value)/base-1:null;
               return <a className={`benchmark ${hasChange ? change! > 0 ? 'benchmark-up' : change! < 0 ? 'benchmark-down' : '' : ''}`} title={last.business_date} href={`#/data?tab=history&asset=${encodeURIComponent(name)}`} key={name}>
                 <div className="benchmark-summary">
                   <span className="benchmark-name">{name}</span>
                   <strong className="benchmark-point">{numberZh(last.value)}</strong>
-                  <b className="benchmark-change" title="相对上一交易日收盘价">{hasChange ? signedPercent(change!) : '—'}</b>
+                  <b className="benchmark-change" title="相对上一交易日收盘价">单日 {hasChange ? signedPercent(change!) : '—'}</b>
+                  <small className={five===null || five===0?'muted':five>0?'positive':'negative'}>近5日 {five===null?'—':signedPercent(five)}</small>
                 </div>
                 {rows.length > 1 && <div className="benchmark-mini" aria-label={name+'区间走势'}><Sparkline values={rows.map(row => Number(row.value))} positive={hasChange ? change! >= 0 : Number(last.value) >= Number(rows[0].value)} height={34}/></div>}
 
@@ -275,7 +282,7 @@ export default function Overview(): React.ReactElement {
             const recent = today ? [] : history?.rows.slice(-REGIME_TIMELINE_DAYS) ?? [];
             const values = recent.map(r => Number(r.close)).filter(Number.isFinite);
             const stateColors = [REGIME_BEAR_COLOR, REGIME_NEUTRAL_COLOR, REGIME_BULL_COLOR];
-            const replayQuery = new URLSearchParams({ asset: assetId, model: modelId });
+            const replayQuery = new URLSearchParams({ asset: assetId, model: modelId, date:latest.business_date });
             if (history) replayQuery.set('session', history.session.session_id);
             return <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">
               {assetId}，{source}，{latest.business_date}。模型 {modelId}。
@@ -349,16 +356,21 @@ export default function Overview(): React.ReactElement {
           <Button disabled={!grid.canUndo} onClick={grid.undo}>撤销</Button>
           <Button onClick={grid.cancel}>取消</Button>
           <Button variant="primary" icon="check" onClick={grid.finish}>完成</Button>
-        </> : <Button icon="edit" onClick={grid.start}>自定义</Button>}
+        </> : <Button icon="edit" onClick={()=>{setBeforeAdd(undefined);grid.start();}}>自定义</Button>}
       </div>
     </div>
+    {beforeAdd && !editing && <div className="comparison-tools" role="status">卡片已添加并保存<Button onClick={()=>{grid.save(beforeAdd);setBeforeAdd(undefined);}}>撤销</Button><Button variant="ghost" onClick={()=>setBeforeAdd(undefined)}>关闭</Button></div>}
     {editing && <section className="dashboard-editor" aria-label="管理看板卡片">
       <span>编辑中 · 点击完成保存布局</span>
       <Layouts widgets={grid.current} apply={grid.change}/>
       <button type="button" className="dashboard-reset" onClick={()=>setResetOpen(true)}>恢复默认布局</button>
     </section>}
     {grid.picker && <WidgetPicker editing={editing} ids={widgets} close={()=>grid.setPicker(false)}
-      toggle={id=>widgets.includes(id)?removeWidget(id):(editing?grid.change:grid.save)(board(addDashboardWidget(widgets,id),grid.current.cells,grid.current.dock))}/>}
+      toggle={id=>{
+        if(widgets.includes(id)) return removeWidget(id);
+        if(!editing)setBeforeAdd(grid.current);
+        (editing?grid.change:grid.save)(board(addDashboardWidget(widgets,id),grid.current.cells,grid.current.dock));
+      }}/>}
     {loadingDashboard && <div className="load-track dashboard-load-track" role="status" aria-label="正在获取看板数据"><span/></div>}
     {errors.length > 0 && <div className="load-error" role="status"><Icon name="info" size={16}/><span>{todayErrors.length ? todayErrors.join('、') + '暂不可用' : hasData ? '部分数据暂时无法加载' : '数据暂时无法加载'}</span><Info label="查看未加载的数据">{Array.from(new Set(errors)).join('、')}</Info><Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)} busy={loadingDashboard}>重试</Button></div>}
     <div ref={grid.containerRef} className={'market-board'+(editing?' is-editing':'')} aria-label="我的市场看板">

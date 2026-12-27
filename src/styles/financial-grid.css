@@ -26,3 +26,12 @@
 .watch-assets .realtime-table th:first-child { width:32%; }
 .watch-assets .realtime-table :is(th,td) { padding:5px 2px; overflow-wrap:anywhere; }
 .watch-assets .realtime-table .realtime-row-error { white-space:normal; }
+
+@media(max-width:600px) {
+  .screener-body .financial-grid .screen-results :is(th,td) { padding-inline:4px; font-size:12px; }
+  .screener-body .financial-grid tr:not([aria-hidden]) > :nth-child(2) { width:98px; min-width:86px; max-width:110px; }
+  .screener-body .financial-grid td a { display:block; text-overflow:ellipsis; overflow:hidden; }
+}
+
+.screen-meta { display:block; color:var(--muted); font-size:11px; line-height:14px; overflow:hidden; text-overflow:ellipsis; }
+.screener-body .financial-grid td a { line-height:16px; }

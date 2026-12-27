@@ -38,6 +38,7 @@ export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:Re
     const positioned = engine.iterations(10).extent([[48, 62], [width - 74, height - 18]])(graphData());
     return { ...positioned, width, height };
   }, [graph]);
+  const [table,setTable]=useState(false);
   const [pinned, setPinned] = useState('');
   const [hover, setHover] = useState('');
   if (!layout) return null;
@@ -67,7 +68,13 @@ export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:Re
         <span key={key}> · {metricNames[key]} 0</span>)}</span>{!compact && <div className="sankey-legend">
       <span className="flow-revenue">收入</span><span className="flow-profit">利润与收益</span><span className="flow-cost">支出与亏损</span>
     </div>}</div>
-    {!compact && <div className="sankey-scroll" tabIndex={0} role="region" aria-label="利润表桑基图，可横向滚动" onKeyDown={e => {
+    {!compact && <div className="research-view-switch" role="group" aria-label="利润表展示方式">
+      <button aria-pressed={!table} className={!table?'selected':''} onClick={()=>setTable(false)}>图表</button>
+      <button aria-pressed={table} className={table?'selected':''} onClick={()=>setTable(true)}>表格</button>
+    </div>}
+    {!compact && table && <table className="data-table"><thead><tr><th>科目</th><th className="numeric">金额 · {unit}</th></tr></thead>
+      <tbody>{layout.nodes.map(n=><tr key={n.id}><td><button className="text-link" onClick={()=>select(n.id)}>{n.label}</button></td><td className="numeric">{display(n.amount)}</td></tr>)}</tbody></table>}
+    {!compact && !table && <div className="sankey-scroll" tabIndex={0} role="region" aria-label="利润表桑基图，可横向滚动" onKeyDown={e => {
       if (e.key === 'Escape') { setPinned(''); setHover(''); }
     }}>
       <svg viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ minWidth: layout.width * 0.86 }}
@@ -108,7 +115,7 @@ export function IncomeSankey({ period, periods, graph, scale, unit }: { graph:Re
         })}
       </svg>
     </div>}
-    <div className="flow-values" aria-label="利润表金额与营收占比">
+    <div hidden={!compact && table} className="flow-values" aria-label="利润表金额与营收占比">
       {layout.nodes.map(n=><button key={n.id} type="button" onClick={()=>select(n.id)}
         aria-pressed={detail.id===n.id && !selectedLink} title={n.note}>
         <span>{n.label}</span>

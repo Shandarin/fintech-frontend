@@ -3,6 +3,7 @@ export const DASHBOARD_WIDGETS = [
   { id: 'monitoring', title: '监控动态', icon: 'activity', span: 'narrow' },
   { id: 'realtime-watchlist', title: '我的自选', icon: 'star', span: 'wide' },
   { id: 'intraday', title: '当天走势', icon: 'activity', span: 'wide' },
+  { id: 'index-returns', title: '指数涨跌', icon: 'chart', span: 'wide' },
   { id: 'benchmarks', title: '指数行情', icon: 'chart', span: 'wide' },
   { id: 'performance', title: '市场表现', icon: 'activity', span: 'wide' },
   { id: 'regime-a-share', title: 'A股 市场状态', icon: 'layers', span: 'narrow' },

@@ -113,7 +113,10 @@ export default function RegimeHeatmap() {
   const [retry, reload] = useState(0);
   const [calendar, setCalendar] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [choice, choose] = useState<{ asset: string; date: string }>();
+  const [choice, choose] = useState<{ asset: string; date: string } | undefined>(()=>{
+    const query=new URLSearchParams(location.hash.split('?')[1]);
+    return {asset:query.get('asset')||'',date:query.get('date')||'',};
+  });
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -127,7 +130,8 @@ export default function RegimeHeatmap() {
     return () => controller.abort();
   }, [retry]);
   const dates = useMemo(() => datesFor(histories, calendar), [histories, calendar]);
-  const end = Math.max(1, dates.length - offset);
+  const target=choice?dates.indexOf(choice.date):-1;
+  const end = Math.max(1, dates.length - (target<0?offset:Math.floor((dates.length-1-target)/windowSize)*windowSize));
   const visible = dates.slice(Math.max(0, end - windowSize), end);
   const last = visible.at(-1);
   const selected = choice && visible.includes(choice.date) && histories.some(h => h.model.asset_id === choice.asset)
@@ -136,9 +140,12 @@ export default function RegimeHeatmap() {
   const history = histories.find(h => selected ? h.model.asset_id === selected.asset : h.rows.some(row => row.business_date === date)) ?? histories[0];
   const cell = date && history ? cellFor(history, date) : undefined;
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollLeft = scroll.current.scrollWidth;
-  }, [last, calendar, loading]);
-  function switchMode(value: boolean) { setCalendar(value); setOffset(0); choose(undefined); }
+    const box=scroll.current;
+    const active=box?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if(!box || !active)return;
+    box.scrollLeft+=active.getBoundingClientRect().left-box.getBoundingClientRect().left-box.clientWidth/2;
+  }, [date, last, calendar, loading]);
+  function switchMode(value: boolean) { setCalendar(value); setOffset(0); }
   return <div className="research-page heat-page">
     <RetryNotice message={errors.length ? errors.join('、') + '读取失败' : ''} onRetry={() => { setOffset(0); reload(n => n + 1); }}/>
     {loading && <LoadingStatus message="正在对齐交易日"/>}
@@ -147,10 +154,10 @@ export default function RegimeHeatmap() {
         <Button variant="ghost" aria-pressed={!calendar} onClick={() => switchMode(false)}>交易日</Button>
         <Button variant="ghost" aria-pressed={calendar} onClick={() => switchMode(true)}>自然日</Button>
       </div>
-      <IconButton label="上一段" icon="chevron" className="heat-previous" disabled={end <= windowSize} onClick={() => setOffset(offset + windowSize)}/>
+      <IconButton label="上一段" icon="chevron" className="heat-previous" disabled={end <= windowSize} onClick={() => {choose(undefined);setOffset(dates.length-end+windowSize);}}/>
       <span>{visible[0]} — {last}</span>
-      <IconButton label="下一段" icon="chevron" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - windowSize))}/>
-      <Button variant="ghost" disabled={!offset} onClick={() => setOffset(0)}>最新</Button>
+      <IconButton label="下一段" icon="chevron" disabled={end===dates.length} onClick={() => {choose(undefined);setOffset(Math.max(0,dates.length-end-windowSize));}}/>
+      <Button variant="ghost" disabled={end===dates.length && date===last} onClick={() => {choose(undefined);setOffset(0);}}>最新</Button>
     </div>}>
       <div className="heat-scroll" ref={scroll}>
         <Table onKeyDown={moveFocus} className="regime-heatmap" aria-label="跨资产市场状态热力图">
@@ -162,7 +169,11 @@ export default function RegimeHeatmap() {
               const label = item.model.asset_id + ' · ' + day + ' · ' + point.label;
               return <td key={day} data-tone={point.tone}>
                 <button type="button" tabIndex={item === history && day === date ? 0 : -1} title={label} aria-label={label} aria-pressed={item === history && day === date}
-                  onClick={() => choose({ asset: item.model.asset_id, date: day })}>
+                  onClick={() => {
+                    choose({asset:item.model.asset_id,date:day});
+                    const q=new URLSearchParams({tab:'states',asset:item.model.asset_id,model:item.model.model_id,session:item.session.session_id,date:day});
+                    window.history.replaceState(window.history.state,'','#/regimes?'+q);
+                  }}>
                   {point.row ? point.label : point.tone === 'weekend' ? '休' : point.tone === 'missing' ? '·' : '—'}
                 </button>
               </td>;

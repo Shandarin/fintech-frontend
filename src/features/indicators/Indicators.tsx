@@ -21,9 +21,9 @@ function seriesTitle(s: Series) {
   return [s.provider,s.id,s.column_name].filter(Boolean).join(' · ');
 }
 function availability(source:Source){
-  if(source.last_period || source.status==='UPDATED') return '已有数据';
-  if(source.status==='CATALOG') return '仅有目录';
-  if(source.status==='KEY_REQUIRED') return '需凭证';
+  if(source.last_period || source.status==='UPDATED') return '可查看';
+  if(source.status==='KEY_REQUIRED' || ['key','commercial','permission','account'].includes(source.access_type)) return '需授权';
+  if(source.status==='CATALOG') return '仅目录';
   return '暂无可核对数据';
 }
 const noStates: never[] = [];
@@ -81,7 +81,7 @@ function SeriesChart({ series }: { series: Series }) {
   return <>
     <div className="market-controls"><Field label="加载历史"><NativeSelect value={range} onChange={e=>setRange(e.target.value)}>
       <option value="3">最近三年</option><option value="10">最近十年</option><option value="all">全部历史</option>
-    </NativeSelect></Field><small className="muted">图表区间可单独缩放</small></div>
+    </NativeSelect></Field><small className="muted">{busy?'加载中…':rows.length?'已加载'+(range==='all'?'全部历史':range+'年')+' · '+rows.length+' 条':''}</small></div>
     {busy && <LoadingStatus message="正在加载指标"/>}
     <RetryNotice message={error} onRetry={()=>setReload(v=>v+1)}/>
     {latest && <Card className="market-quote-card"><div className="quote-heading"><div>
@@ -102,12 +102,14 @@ export function Indicators({ view }: { view: 'series' | 'sources' }) {
   const [next,setNext]=useState('');
   const [series,setSeries]=useState<Series[]>([]);
   const [sources,setSources]=useState<Source[]>([]);
+  const [filterSeries,setFilterSeries]=useState('');
   const [chosen,setChosen]=useState('');
   const [busy,setBusy]=useState(true);
   const [error,setError]=useState('');
   const [reload,setReload]=useState(0);
   useEffect(() => { setPage(['']); }, [view]);
-  function filter(key:keyof typeof filters,value:string){setPage(['']);setFilters(f=>({...f,[key]:value}));}
+  const candidates=series.filter(item=>(seriesTitle(item)+' '+item.id).toLowerCase().includes(filterSeries.trim().toLowerCase()));
+  function filter(key:keyof typeof filters,value:string){setFilterSeries('');setPage(['']);setFilters(f=>({...f,[key]:value}));}
   useEffect(()=>{
     const ctl=new AbortController();
     setBusy(true);setNext('');setError('');setSeries([]);setSources([]);
@@ -143,18 +145,21 @@ export function Indicators({ view }: { view: 'series' | 'sources' }) {
     {busy && <LoadingStatus message="正在加载目录"/>}
     {!busy && !error && !series.length && !sources.length && <p role="status">没有匹配的结果</p>}
     <RetryNotice message={error} onRetry={()=>setReload(v=>v+1)}/>
-    {view==='series' && selected && <><Field label="指标"><NativeSelect value={selected.id} onChange={e=>setChosen(e.target.value)}>
-      {series.map(s=><option key={s.id} value={s.id}>{seriesTitle(s)}</option>)}
-    </NativeSelect></Field><SeriesChart key={selected.id} series={selected}/></>}
+    {view==='series' && selected && <><div className="comparison-tools"><Input type="search" aria-label="搜索本页指标" placeholder="搜索本页指标" value={filterSeries} onChange={e=>setFilterSeries(e.target.value)}/>
+      <NativeSelect aria-label="指标" value={candidates.includes(selected)?selected.id:''} onChange={e=>setChosen(e.target.value)}>
+      <option value="" disabled>{candidates.length?'选择指标':'本页没有匹配指标'}</option>
+      {candidates.map(s=><option key={s.id} value={s.id}>{seriesTitle(s)}</option>)}
+    </NativeSelect></div><SeriesChart key={selected.id} series={selected}/></>}
     {view==='sources' && sources.length>0 && <div className="table-scroll"><table className="data-table indicator-origins"><thead><tr>
-      {['数据集','地区 / 主题','数据可用性','采集状态','官方入口'].map(s=><th key={s}>{s}</th>)}
-    </tr></thead><tbody>{sources.map(s=><tr key={s.id}><td>{s.name}<small className="block">{s.provider} · {s.id}</small><details><summary>使用条件</summary><p>{accessLabels[s.access_type] || s.access_type}</p>{s.note && <p>{s.note}</p>}
+      {['数据集','地区 / 主题','可用性','官方入口'].map(s=><th key={s}>{s}</th>)}
+    </tr></thead><tbody>{sources.map(s=><tr key={s.id}><td>{s.name}<small className="block">{s.provider} · {s.id}</small><details>
+        <summary>采集与使用条件</summary>
+        <p>{states[s.status] || s.status}{s.last_period && ' · 最新统计期 '+s.last_period}</p>
+        {s.last_success && <small>上次成功 {s.last_success}</small>}
+        {s.last_error && <small>{s.last_error}</small>}
+        <p>{accessLabels[s.access_type] || s.access_type}</p>{s.note && <p>{s.note}</p>}
         {s.terms_url && <a href={s.terms_url} target="_blank" rel="noreferrer">查阅下载、展示及导出条件</a>}</details></td>
-      <td>{s.region} · {s.topic}</td><td>{availability(s)}
-        {s.access_type!=='open' && <small className="block">{accessLabels[s.access_type]||s.access_type}</small>}</td>
-      <td>{s.status==='CATALOG'?'—':states[s.status] || s.status}{s.last_period && <small className="block">最新统计期 {s.last_period}</small>}
-        {s.last_success && <small className="block">上次成功 {s.last_success}</small>}
-        {s.last_error && <small className="block">{s.last_error}</small>}</td>
+      <td>{[s.region,s.topic].filter(Boolean).join(' · ')}</td><td>{availability(s)}</td>
       <td>{s.official_url && <a href={s.official_url} target="_blank" rel="noreferrer">{s.access_type==='commercial'?'咨询授权':s.access_type==='key'?'申请凭证':s.access_type==='permission'?'申请使用许可':s.access_type==='account'?'账户入口':'官方数据'}</a>}</td></tr>)}</tbody></table></div>}
     {(page.length>1 || next) && <div className="market-controls"><Button disabled={page.length===1 || busy} onClick={()=>setPage(p=>p.slice(0,-1))}>上一页</Button>
       <span>第 {page.length} 页</span><Button disabled={!next || busy} onClick={()=>setPage(p=>[...p,next])}>下一页</Button></div>}

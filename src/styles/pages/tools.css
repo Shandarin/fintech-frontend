@@ -20,12 +20,8 @@
 }
 
 .settings-preview { padding:12px 20px; border-top:1px solid var(--border); }
+.settings-preview table { margin-top:8px; }
 .settings-preview small { color:var(--muted); }
-.settings-preview > div { display:flex; align-items:center; gap:10px; padding:12px 0; font-variant-numeric:tabular-nums; }
-.settings-preview > div + div { border-top:1px solid var(--border); }
-.settings-preview > div span:first-child { flex:1; }
-.settings-preview b { min-width:60px; text-align:right; }
-.compact-density .settings-preview > div { padding:5px 0; }
 .api-target { display:block; overflow-wrap:anywhere; padding:8px; background:var(--surface-soft); }
 .api-request-card details summary, [data-operations] summary { padding:10px 0; cursor:pointer; font-weight:600; }
 .api-request-card details .field { margin-top:8px; }
@@ -36,6 +32,14 @@
   .run-list tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:8px; gap:5px; border-bottom:1px solid var(--border); }
   .import-table-card .run-list tbody td { max-width:100%; white-space:normal; overflow-wrap:anywhere; min-width:0; text-align:left; }
   .run-list td:first-child { grid-column:1/-1; }
-  .run-list td:nth-child(4)::before { content:"接收 "; }
-  .run-list td:nth-child(5)::before { content:"未接收 "; }
+  .run-list td:nth-child(5)::before { content:"接收 "; }
+  .run-list td:nth-child(6)::before { content:"未接收 "; }
+}
+
+.issue-groups details[open] ul { margin:5px 0; }
+.issue-groups li { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.issue-groups li > .btn { flex:none; }
+@media(max-width:720px) {
+  .import-records .tools-toolbar { flex-wrap:wrap; }
+  .import-records .tools-toolbar .search-box { min-width:122px; }
 }

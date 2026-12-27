@@ -57,9 +57,9 @@ export function PageHead({ title, actions }: { title: string; actions?: React.Re
   return <div className="page-head"><h1>{title}</h1>{actions && <div className="head-actions">{actions}</div>}</div>;
 }
 
-export function Tabs({ items, value, onChange }: { items: { id: string; label: string; count?: number }[]; value: string; onChange: (id: string) => void }) {
+export function Tabs({ items, value, onChange, local }: { local?: boolean; items: { id: string; label: string; count?: number }[]; value: string; onChange: (id: string) => void }) {
   return <ShadcnTabs value={value} onValueChange={next => { if (typeof next === 'string') onChange(next); }}>
-    <TabsList className="tabs" activateOnFocus>{items.map(item => <TabsTrigger key={item.id} value={item.id}
+    <TabsList className={local?'tabs local-tabs':'tabs'} activateOnFocus>{items.map(item => <TabsTrigger key={item.id} value={item.id}
       className={value === item.id ? 'active' : undefined}>{item.label}
       {item.count !== undefined && item.count > 0 && <span>{item.count}</span>}</TabsTrigger>)}</TabsList>
   </ShadcnTabs>;

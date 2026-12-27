@@ -49,7 +49,7 @@ export function AddWatchlist({market}:{market:RealtimeMarket}) {
   </div> : <IconButton icon="plus" label="添加自选" onClick={()=>{setOpen(true);setError('');}}/>}
     {open && <Modal title="添加自选" onClose={()=>{if(!adding){setOpen(false);setCode('');}}} footer={<Button variant="primary" disabled={!code.trim() || adding} busy={adding} onClick={submit}>添加</Button>}>
       <form onSubmit={e=>{e.preventDefault();if(!adding)submit();}}><Field label="代码或名称" error={error}><Input value={code} disabled={adding} onChange={e=>setCode(e.target.value)} placeholder="例如 600036、招商银行、00700" autoComplete="off"/></Field></form>
-      {loading && <p role="status">{found?.status==='PENDING'?'等待来源请求预算…':'正在搜索证券…'}</p>}
+      {loading && <p role="status">{found?.status==='PENDING'?'行情源准备中…':'正在搜索证券…'}</p>}
       {matches.length>0 && <div className="realtime-code-matches">{matches.map(i=><Button key={i.instrument_id} disabled={adding} onClick={()=>void add(i.instrument_id)}>{instrumentName(i.instrument_id)} · {i.venue} · {i.asset_type}</Button>)}</div>}
       {!loading && found?.status==='OK' && !matches.length && <p>没有找到支持的股票、ETF 或指数。</p>}
     </Modal>}
@@ -88,6 +88,15 @@ function WatchlistChange({id,q,connected}:{id:string;q?:QuoteView['quote'];conne
   return <td className={change===null?'muted':change>0?'realtime-change-up':change<0?'realtime-change-down':'muted'} title={change===null?(error || '缺少同一交易日的报价或有效昨收价'):'昨收 '+close?.data?.previous_close}>{change===null?'—':signedPercent(change)}</td>;
 }
 export function RealtimeWatchlist({market,onRemove}:{market:RealtimeMarket;onRemove?:(id:string)=>void}) {
+  const [timedOut,setTimedOut]=useState(false);
+  const [attempt,retry]=useState(0);
+  const waiting=market.watch.filter(id=>['PENDING','UNVERIFIED'].includes(market.errors[id]||market.quotes[id]?.error||'')).join(',');
+  useEffect(()=>{
+    setTimedOut(false);
+    if(!waiting)return;
+    const timer=setTimeout(()=>setTimedOut(true),15000);
+    return ()=>clearTimeout(timer);
+  },[waiting,attempt]);
   const [venue,setVenue]=useState('ALL');
   const [sort,setSort]=useState<'NONE'|'ASC'|'DESC'>('NONE');
   const venueOf=(id:string)=>market.catalog.find(i=>i.instrument_id===id)?.venue || id.split(':')[1];
@@ -117,7 +126,7 @@ export function RealtimeWatchlist({market,onRemove}:{market:RealtimeMarket;onRem
         return <tr key={id} className={!onRemove && market.selected===id?'selected':''}>
           <th scope="row">{onRemove ? <div className="realtime-asset">{assetLabel}</div> :
             <button type="button" className="realtime-asset" aria-pressed={market.selected===id} onClick={()=>market.setSelected(id)}>{assetLabel}</button>}</th>
-          <td className="realtime-current">{fields.length?fields.map(({label,price})=><div key={label}><strong>{price.value}</strong>{label!=='成交' && <small>{label}</small>}{onRemove && price.source_time && <small>{new Date(price.source_time).toLocaleString('zh-CN')}</small>}</div>):!error && <span className="muted">—</span>}{error && <small className="realtime-row-error">{issueText(error)}</small>}</td>
+          <td className="realtime-current">{fields.length?fields.map(({label,price})=><div key={label}><strong>{price.value}</strong><small>{label}</small>{price.source_time && <small>{new Date(price.source_time).toLocaleString('zh-CN')}</small>}</div>):!error && <span className="muted">—</span>}{error && <small className="realtime-row-error">{timedOut && ['PENDING','UNVERIFIED'].includes(error)?<Button variant="ghost" onClick={()=>{retry(v=>v+1);market.retry();}}>超时，重试</Button>:issueText(error)}</small>}</td>
           <WatchlistChange id={id} q={q} connected={market.connected}/>{!onRemove && <><td className="muted">—</td><td className="muted">—</td><td className="muted">—</td></>}
           <td><div className="realtime-row-actions"><Info label={instrumentName(id)+'报价详情'}>{view?<>{q.provider} · {q.feed} · {issueText(view.freshness)}<br/>{fields.map(({label,price})=><span key={label}>{label}来源时间：{price.source_time?new Date(price.source_time).toLocaleString('zh-CN'):'未知'}<br/></span>)}来源状态：{view.source_health}<br/>数据等级：{q.data_tier}；延迟：{q.delay_seconds===null?'未知':q.delay_seconds+' 秒'}；市场状态：{q.market_status}</>:'等待报价'}</Info><IconButton icon="close" label={onRemove ? '移出自选 ' + id : '移除'+instrumentName(id)} onClick={()=>onRemove ? onRemove(id) : market.setWatch(market.watch.filter(item=>item!==id))}/></div></td>
         </tr>;

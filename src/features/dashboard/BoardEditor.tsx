@@ -1,3 +1,4 @@
+import { LoginButton } from '../../components/AccountPanel';
 import { useCallback, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import { Button, Modal } from '../../components/ui';
 import { Input } from '../../components/ui/input';
@@ -71,6 +72,7 @@ export function WidgetPicker({ids,toggle,close,editing}:{editing:boolean;ids:Das
     <Input aria-label="搜索卡片" placeholder="搜索卡片" value={query} onChange={e=>setQuery(e.target.value)}/>
     <div className="segments board-categories">{['全部','行情','研究','资讯','监控'].map(name=>
       <button key={name} className={group===name?'active':''} aria-pressed={group===name} onClick={()=>setGroup(name)}>{name}</button>)}</div>
+    {!user && choices.some(w=>w.id==='intraday') && <LoginButton>登录查看分时行情</LoginButton>}
     <small className="board-save-hint">{editing?'点击完成保存布局，取消放弃修改':'选择卡片后立即添加并保存'}</small>
     {list(choices,false)}
     {!!added.length && <details><summary>已添加（{added.length}）</summary>{list(added,true)}</details>}

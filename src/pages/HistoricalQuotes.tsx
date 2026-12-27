@@ -10,13 +10,13 @@ import { numberZh, signedPercent } from '../lib/format';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { AssetNews, type AssetStory } from '../features/documents/Documents';
 import { hasQuoteValue } from '../features/market/quotes';
-import { Button, Card, Field, IconButton, Tabs } from '../components/ui';
+import { Button, Card, Field, IconButton, Modal, Tabs } from '../components/ui';
 import { Icon } from '../components/Icon';
 import MarketChart, { type Quote, type ChartWindow, type Peer } from '../components/MarketChart';
 import { pages } from '../services/pagedApi';
 import { downloadCsv } from '../lib/files';
 import { useApp } from '../state/AppContext';
-import { filingSecurity, searchAssets, visibleAssets, type MarketAsset } from '../features/market/assets';
+import { assetLabel, filingSecurity, searchAssets, visibleAssets, type MarketAsset } from '../features/market/assets';
 
 type Session = { version?:string; session_id: string; start_date: string; end_date: string; result_count: number; model_id: string };
 type StateRow = { business_date: string; state_name: string; state_id: number };
@@ -35,7 +35,14 @@ export default function HistoricalQuotes(): React.ReactElement {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
   const [watchedOnly, setWatchedOnly] = useState(false);
-  const [collapsed,setCollapsed]=useState(()=>window.matchMedia?.('(max-width: 800px)').matches ?? false);
+  const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width: 800px)').matches ?? false);
+  const [collapsed,setCollapsed]=useState(mobile);
+  useEffect(()=>{
+    const screen=window.matchMedia?.('(max-width: 800px)');
+    const resize=()=>{setMobile(screen.matches);setCollapsed(screen.matches);};
+    screen?.addEventListener('change',resize);
+    return ()=>screen?.removeEventListener('change',resize);
+  },[]);
   const [tab,selectTab]=useState(detailTab);
   const [compare,setCompare]=useState(false);
   const [comparisonIds,setIds]=useState<string[]>([]);
@@ -43,9 +50,12 @@ export default function HistoricalQuotes(): React.ReactElement {
     selectTab(next);
     const query = new URLSearchParams(location.hash.split('?')[1]);
     query.set('detail',next);
-    history.replaceState(history.state,'','#/data?'+query);
+    if(next==='news' && tab!=='news'){
+      history.replaceState({...history.state,chartWindow:windowRef.current,searchReturn:window.scrollY},'');
+      location.hash='/data?'+query;
+    }else history.replaceState(history.state,'','#/data?'+query);
   }
-  const windowRef=React.useRef<ChartWindow>({preset:3});
+  const windowRef=React.useRef<ChartWindow>(history.state?.chartWindow ?? {preset:3});
   const assets = useMemo(() => visibleAssets(catalog, app.user), [catalog, app.user]);
   const current = asset ? assets.find(item => item.id === asset) : assets.find(item => item.id === '沪深300') || assets[0];
   const id = current?.id;
@@ -67,20 +77,15 @@ export default function HistoricalQuotes(): React.ReactElement {
 
   function selectAsset(next: string) {
     setAsset(next);
+    windowRef.current={...windowRef.current,picked:undefined};
     if (window.matchMedia?.('(max-width: 800px)').matches) setCollapsed(true);
     const parameters = new URLSearchParams(location.hash.split('?')[1] || '');
     parameters.set('tab', 'history');
     parameters.set('asset', next);
-    history.replaceState(history.state, '', '#/data?' + parameters);
+    history.replaceState({...history.state,chartWindow:windowRef.current}, '', '#/data?' + parameters);
   }
 
-  return <>
-    {catalogError && <RetryNotice message="资产目录暂时无法加载" onRetry={()=>reloadCatalog()}/>}
-    {catalogLoading && !assets.length && <LoadingStatus message="正在加载"/>}
-    {!!assets.length && <div className={'market-layout asset-workspace'+(collapsed?' is-collapsed':'')}>
-      <div className="asset-directory">
-      <Button aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>{collapsed?'展开资产列表':'收起资产列表'}</Button>
-      {!collapsed && <>
+  const directory=!collapsed && <>
       <aside className="market-asset-panel" aria-label="资产列表">
         <div className="market-list-switch" role="group" aria-label="资产范围">
           <button type="button" className={!watchedOnly ? 'selected' : ''} aria-pressed={!watchedOnly} onClick={() => setWatchedOnly(false)}>全部</button>
@@ -103,7 +108,7 @@ export default function HistoricalQuotes(): React.ReactElement {
               const quote=latest.data?.quotes.get(item.id);
               const pct=quote?.daily_return;
               return <button type="button" key={item.id} className={`market-asset-item ${id === item.id ? 'selected' : ''}`} aria-current={id === item.id ? 'true' : undefined} onClick={() => selectAsset(item.id)}>
-              <span>{item.name || item.id}</span>
+              <span title={assetLabel(item)}>{query.trim()?assetLabel(item):item.name || item.id}</span>
               <span>{quote && hasValue(quote)?numberZh(quote.value!,4)+(item.metric==='yield'?'%':''):'—'}</span>
               <span className={pct==null?'':pct>0?'positive':pct<0?'negative':''}>{pct==null?'—':signedPercent(pct)}</span>
             </button>})}
@@ -111,7 +116,16 @@ export default function HistoricalQuotes(): React.ReactElement {
         </div>
       </aside>
       {!!latest.data?.failures.length && <RetryNotice message="部分报价读取失败" onRetry={latest.retry}/>}
-      </>}
+  </>;
+  return <>
+    {catalogError && <RetryNotice message="资产目录暂时无法加载" onRetry={()=>reloadCatalog()}/>}
+    {catalogLoading && !assets.length && <LoadingStatus message="正在加载"/>}
+    {!!assets.length && <div className={'market-layout asset-workspace'+((collapsed || mobile)?' is-collapsed':'')}>
+      <div className="asset-directory">
+      <Button aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>{mobile?(current?.name || current?.id || '资产')+' · 更换':collapsed?'展开资产列表':'收起资产列表'}</Button>
+      {mobile && directory ? <Modal drawer title="更换资产" onClose={()=>setCollapsed(true)}>
+        <div className="asset-workspace asset-directory">{directory}</div>
+      </Modal> : directory}
       </div>
       {current ? <AssetDetail history={primary} key={current.id} current={current} assets={assets} tab={tab==='finance' && !filingSecurity(current)?'price':tab}
         compare={compare && current.metric==='close'} setCompare={setCompare} ids={comparisonIds.filter(peer=>peer!==id && current.metric==='close')} setIds={setIds} setTab={setTab} windowRef={windowRef}/> : <p>当前资产不在可用目录中，请重新选择。</p>}
@@ -219,19 +233,19 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
         <div className="quote-actions">
           {metric==='close' && assets.some(a=>a.id!==id && a.metric==='close') && <Button aria-expanded={compare} onClick={()=>{setCompare(!compare);setTab('price');}}>对比{ids.length?' ('+ids.length+')':''}</Button>}
           {!security && id.startsWith('EQUITY:') && <a className="text-link" href="#/data?tab=financials">手动查询财报</a>}
-          {last && <Button icon="download" onClick={()=>downloadCsv(id+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,id,row.record_id??'']))}>导出全部</Button>}
+          {last && tab==='data' && <Button icon="download" onClick={()=>downloadCsv(id+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,id,row.record_id??'']))}>导出全部</Button>}
           <Button icon="refresh" busy={loading} onClick={()=>history.refetch()}>刷新</Button>
         </div>
       </div>
-      <Tabs items={tabs} value={tab} onChange={setTab}/>
+      <Tabs local items={tabs} value={tab} onChange={setTab}/>
       <div role="tabpanel" aria-label={tabs.find(t=>t.id===tab)?.label} className="asset-content">
         {loading && <LoadingStatus message="正在加载行情"/>}
         <RetryNotice message={error} onRetry={()=>history.refetch()}/>
         {chartTab && <>
           {compare && <div className="asset-controls">
             <NativeSelect aria-label="添加对比标的" value="" disabled={ids.length>=3} onChange={e=>setIds([...ids,e.target.value])}>
-              <option value="" disabled>添加对比标的（最多 3 个）</option>
-              {assets.filter(a=>a.metric==='close' && a.id!==id && !ids.includes(a.id)).map(a=><option key={a.id} value={a.id}>{a.name || a.id}</option>)}
+              <option value="" disabled>对比已选 {ids.length+1} / 4（含当前标的）</option>
+              {assets.filter(a=>a.metric==='close' && a.id!==id && !ids.includes(a.id)).map(a=><option key={a.id} value={a.id}>{assetLabel(a)}</option>)}
             </NativeSelect>
             {ids.map(name=><Button key={name} aria-label={'移除对比 '+name} onClick={()=>setIds(ids.filter(n=>n!==name))}>{name} ×</Button>)}
           </div>}
@@ -247,7 +261,7 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
           </div>}
           {tab==='state' && !sessions.length && !overlayError && <a className="text-link" href="#/regimes">查看市场回放</a>}
         </>}
-        {last && (chartTab || tab==='data') && <MarketChart asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}
+        {last && (chartTab || tab==='data') && <MarketChart replay={activeSession} asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}
         {activeSession && (chartTab || tab==='data') && <details className="chart-data-details" open={stateDetails} onToggle={e=>setStateDetails(e.currentTarget.open)}>
           <summary>市场状态与模型详情</summary>
           <p>模型 ID {activeSession.model_id} · 回放 ID {session} {activeSession.version && ' · 模型版本 '+activeSession.version}</p>

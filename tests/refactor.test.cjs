@@ -54,6 +54,21 @@ test('shared asset catalog parser excludes sample groups and rejects invalid met
   assert.equal(assets.assetFromApi(row({字段:'other',大类:'中国权益'})), null);
   assert.throws(() => assets.assetFromApi({asset_id:'a',metadata:'{bad'}));
 });
+test('news list only uses confirmed mapping and publication time, preserving page order for missing dates',()=>{
+  const record = {record_id:'a', metric:'news', date_known:1,business_date:'2026-10-13',
+    time_status:'publish_epoch_confirmed',event_time_raw:'2026-10-13T09:30:00+08:00'};
+  const fields = {mapping_status:'confirmed',col_04:'财联社星矿',col_07:JSON.stringify([{stocks_code:'sz000823'},{stocks_code:'SZ000823'},{stocks_code:' '}])};
+  const a=documents.normaliseDocument({...record,payload:JSON.stringify(fields)});
+  const b=documents.normaliseDocument({...record,record_id:'b',event_time_raw:'2026-10-13T14:15:03+08:00'});
+  const c=documents.normaliseDocument({...record,record_id:'c',date_known:0,time_status:'unconfirmed_timestamp_semantics'});
+  assert.deepEqual(documents.newsMeta(a),{source:'财联社星矿',codes:['SZ000823']});
+  assert.deepEqual(documents.newsMeta({...a,payload:JSON.stringify({...fields,mapping_status:''})}),{source:'',codes:[]});
+  assert.deepEqual(documents.newsMeta({...a,payload:JSON.stringify({...fields,col_07:'{'})}),{source:'财联社星矿',codes:[]});
+  assert.equal(c.publishedAt,'');
+  const rows=[a,b,c];
+  assert.deepEqual(documents.groupHeadlines(rows),[['2026-10-13',[b,a]],['',[c]]]);
+  assert.equal(rows[0],a);
+});
 test('document page parser is strict, discards blank records, preserves text and cursor', () => {
   const page = documents.normaliseDocumentPage({items:[null,{}, {record_id:'x',title:'真实资讯',metric:'news',payload:'{"text":"hello"}',date_known:true}],next_cursor:'next'});
   assert.equal(page.items.length,1);
@@ -266,4 +281,15 @@ test('model labels use training cutoff and only show a disambiguator for collisi
   const next={...model,model_id:'new-version'};
   assert.equal(replay.modelLabel(model,[model]),'A · 2024-01-01');
   assert.notEqual(replay.modelLabel(model,[model,next]),replay.modelLabel(next,[model,next]));
+});
+
+test('replay selections retain section and replace stale drill-down parameters',()=>{
+  const hash=nav.replayHash('#/regimes?tab=model&asset=a&model=m1&session=s1&date=2025-01-01','m2');
+  assert.equal(hash,'#/regimes?tab=model&model=m2');
+  assert.equal(nav.replayHash('#/features','m+2','s2','2025-02-01'),'#/features?model=m%2B2&session=s2&date=2025-02-01');
+});
+
+test('asset search keeps ambiguous symbols distinguishable without repeating the same label',()=>{
+  const rows=[{name:'上证指数',id:'上证指数',code:'000001.SH',group:'指数'},{name:'平安银行',id:'平安银行',code:'000001.SZ',group:'股票'}];
+  assert.deepEqual(assets.searchAssets(rows,'000001').map(assets.assetLabel),['上证指数 · 000001.SH · 指数','平安银行 · 000001.SZ · 股票']);
 });

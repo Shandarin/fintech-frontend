@@ -3,6 +3,10 @@ import type { User } from '../../types';
 export type AssetRow = { asset_id: string; metadata: string };
 export type MarketAsset = { id: string; group: string; metric: string; code?: string; name?: string };
 
+export function assetLabel({id,name,code,group}:MarketAsset) {
+  return [...new Set([name||id,code||id,group].filter(Boolean))].join(' · ');
+}
+
 export function searchAssets(assets: MarketAsset[], query: string) {
   const term = query.trim().toLowerCase();
   if (!term) return assets;

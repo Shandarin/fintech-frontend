@@ -49,7 +49,14 @@
 .assistant-compose { border-radius:14px; background:var(--surface-soft); padding:8px; }
 .assistant-compose textarea { background:transparent; border:none; resize:none; padding:5px; font-size:14px; }
 .assistant-compose > div { flex-wrap:wrap; }
-.assistant-compose button:not(.btn) { font-size:12px; background:white; border-radius:16px; padding:6px 7px; }
+.assistant-modes { display:flex; gap:2px; padding:2px; background:#e9e9eb; border-radius:7px; }
+.assistant-modes button { font-size:12px; border-radius:5px; padding:6px 5px; }
+.assistant-panel .assistant-modes button[aria-pressed=true] { background:white; color:var(--accent-dark); }
+@media(max-width:850px) {
+  .assistant-floating { width:44px; height:44px; padding:0; justify-content:center; right:5px; bottom:calc(3px + env(safe-area-inset-bottom)); background:transparent; border:none; }
+  .assistant-caption { display:none; }
+  .assistant-panel { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
+}
 .assistant-compose .btn { margin-left:auto; border-radius:18px; padding-inline:14px; }
 .app-shell:has(.assistant-panel) > .toast-stack { top:52px; bottom:auto; }
 @media(max-width:850px){

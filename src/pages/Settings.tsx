@@ -1,3 +1,5 @@
+import { Table } from '../components/ui/table';
+import { Icon } from '../components/Icon';
 import { useCatalog } from '../features/market/queries';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { visibleAssets } from '../features/market/assets';
@@ -30,10 +32,10 @@ export default function Settings() {
             value={[app.state.prefs.positiveGreen ? 'green' : 'red']}
             onValueChange={([color]) => { if (color) setPreference('positiveGreen', color === 'green'); }}>
             <ColorOption value="red" className={({ pressed }) => pressed ? 'selected' : ''}>
-              <span className="price-color price-color-red">涨</span><span className="price-color price-color-green">跌</span>红涨绿跌
+              <span className="price-color price-color-red">涨</span><span className="price-color price-color-green">跌</span>红涨绿跌{!app.state.prefs.positiveGreen && <Icon name="check" size={15}/>}
             </ColorOption>
             <ColorOption value="green" className={({ pressed }) => pressed ? 'selected' : ''}>
-              <span className="price-color price-color-green">涨</span><span className="price-color price-color-red">跌</span>绿涨红跌
+              <span className="price-color price-color-green">涨</span><span className="price-color price-color-red">跌</span>绿涨红跌{app.state.prefs.positiveGreen && <Icon name="check" size={15}/>}
             </ColorOption>
           </ToggleGroup>
         </div>
@@ -42,13 +44,17 @@ export default function Settings() {
           <small>站内行情预览 · 第三方热力图使用独立配色</small>
           {catalog.isError && <RetryNotice message="行情目录加载失败" onRetry={()=>void catalog.refetch()}/>}
           {!!latest.data?.failures.length && <RetryNotice message="部分报价读取失败" onRetry={latest.retry}/>}
-          {preview.map(a=>{
+          {(catalog.isPending || (!!preview.length && !latest.data)) && <p role="status">正在读取预览行情…</p>}
+          {!!latest.data?.quotes.size && <Table className="data-table" aria-label="行情显示预览">
+            <thead><tr><th>标的 / 交易日</th><th className="numeric">收盘价</th><th className="numeric">单日涨跌幅</th></tr></thead>
+            <tbody>{preview.map(a=>{
             const row=latest.data?.quotes.get(a.id);
             if(!row) return null;
             const pct=row.daily_return;
-            return <div key={a.id}><span>{a.name||a.id} <small>{row.business_date}</small></span>
-              <span>{row.value??'—'}</span><b className={!pct?'':pct>0?'positive':'negative'}>{pct==null?'—':signedPercent(pct)}</b></div>;
-          })}
+            return <tr key={a.id}><td>{a.name||a.id} <small>{row.business_date}</small></td>
+              <td className="numeric">{row.value??'—'}</td>
+              <td className={'numeric '+(!pct?'':pct>0?'positive':'negative')}>{pct==null?'—':signedPercent(pct)}</td></tr>;
+          })}</tbody></Table>}
         </div>
       </Card>
       <div className="preferences-actions"><Button onClick={() => setResetOpen(true)}>恢复默认显示</Button><Info label="偏好保存位置">显示偏好保存在当前浏览器。</Info></div>

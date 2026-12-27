@@ -12,10 +12,10 @@
 .ev-filter .field,.ev-pick .field {min-width:0;max-width:100%}
 .ev-filter .ev-push,.ev-pick .ev-push {padding-bottom:7px}
 .ev-page select {font-size:13px}
-.ev-nav {display:flex;gap:4px;flex-wrap:wrap}
+.ev-nav {display:flex;gap:2px;padding:3px;background:var(--surface-soft);width:fit-content;max-width:100%;overflow:auto;white-space:nowrap;border-radius:7px}
 .ev-nav a {color:var(--text);border-radius:4px;padding:7px 12px;line-height:1.5;font-size:13px}
 .ev-nav a:hover {background:var(--surface-soft)}
-.ev-nav a[aria-current] {background:var(--accent-soft);color:var(--accent-dark);font-weight:600}
+.ev-nav a[aria-current] {background:var(--surface);color:var(--accent-dark);font-weight:600}
 .ev-note {margin:0;padding:8px 16px;font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 .ev-note+.ev-note {padding-top:0}
 .ev-page summary {cursor:pointer}

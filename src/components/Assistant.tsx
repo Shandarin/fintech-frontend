@@ -97,8 +97,8 @@ export function Assistant() {
     <button ref={launch} className="assistant-launch" aria-expanded={open} aria-label={open ? "收起投资助手" : "展开投资助手"} title="投资助手" onClick={()=>{if(open)close();else{fromFloating.current=false;setOpen(true);}}}>
       {brand}
     </button>
-    {!open && <button ref={floatingLaunch} className="assistant-floating" onClick={()=>{fromFloating.current=true;setOpen(true);}}>
-      {brand}投资助手
+    {!open && <button ref={floatingLaunch} className="assistant-floating" aria-label="投资助手" onClick={()=>{fromFloating.current=true;setOpen(true);}}>
+      {brand}<span className="assistant-caption">投资助手</span>
     </button>}
     {open && <section className={'assistant-panel'+(large?' enlarged':'')} aria-label="投资助手"
       onKeyDown={e=>{if(e.key==='Escape'&&!seed)close();}}>
@@ -129,7 +129,7 @@ export function Assistant() {
           <Textarea ref={input} aria-label={modes[mode]} rows={3} placeholder={hints[mode]} value={draft[mode]} readOnly={busy}
             maxLength={mode==='AI'?4000:mode==='chat'?2000:500} onChange={e=>fill(e.target.value)}
             onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/>
-          <div>{(Object.keys(modes) as Mode[]).map(m=><button key={m} disabled={busy} aria-pressed={mode===m} onClick={()=>setMode(m)}>{modes[m]}</button>)}
+          <div><div className="assistant-modes" role="group" aria-label="助手模式">{(Object.keys(modes) as Mode[]).map(m=><button key={m} disabled={busy} aria-pressed={mode===m} onClick={()=>setMode(m)}>{modes[m]}</button>)}</div>
           <Button variant="primary" disabled={busy||!draft[mode].trim()||((mode==='AI'||mode==='PRICE')&&!monitor.write)} onClick={send}>{mode==='screen'||mode==='chat'?'发送':'设置'}</Button></div>
         </div>
         {mode!=='chat' && <small>{mode==='screen'?'每次独立筛选，条件将发送至 AI。':!monitor.write?'当前无法写入监控，请检查登录、权限和服务连接。':mode==='AI'?'使用联网搜索，确认时间和条件后保存。':'下一步选择标的和价格条件，保存后生效。'}</small>}

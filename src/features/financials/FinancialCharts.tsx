@@ -61,6 +61,7 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
   const statementRefs=useRef(new Map<string,HTMLElement>());
   const [section,setSection]=useState('overview');
   const [scale,setScale]=useState(1e6);
+  const rawUnit=selected.currency==='CNY'?'元 · CNY':selected.currency;
   const unit = units.get(scale) + ' ' + selected.currency;
   const previous = priorYear(selected,periods);
   const ratios = margins(selected);
@@ -94,18 +95,21 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
   const comparisonKeys=keys.filter(key=>labels.has(key));
   return <>
     <header className="financials-analysis-head">
-      <div className="financials-period-controls">{basisControl}<Field label="报告期末">
+      <div className="financials-period-controls">
+      <div className="filing-scope">{basisControl}<Field label="报告期末">
         <NativeSelect value={selected.end_date} onChange={e => pick(e.target.value, '')}>{periods.map(period =>
           <option key={period.end_date}>{period.end_date}</option>)}</NativeSelect>
       </Field>
-      {view!=='sources' && <Field label="金额单位"><NativeSelect value={scale} onChange={e=>setScale(Number(e.target.value))}>
+      <Field label="金额单位"><NativeSelect className="filing-unit" disabled={view==='sources'} value={view==='sources'?'raw':scale} onChange={e=>setScale(Number(e.target.value))}>
+        {view==='sources' && <option value="raw">原值</option>}
         {Array.from(units,([value,label])=><option key={value} value={value}>{label}</option>)}
-      </NativeSelect></Field>}
-      <span className="filings-meta">{periods.length} 个报告期{view==='sources'?'':' · 单位：'+unit}</span>
+      </NativeSelect></Field>
+      </div>
+      <span className="filings-meta">{periods.length} 个报告期 · 单位 {view==='sources'?rawUnit:unit}</span>
       <Button icon="download" onClick={exportFacts}>导出原值</Button>
       </div>
     </header>
-    <Tabs items={views} value={view} onChange={setSection}/>
+    <Tabs local items={views} value={view} onChange={setSection}/>
     {view==='overview' && <>
       {(headlineMetrics.length>0 || ratios.length>0) && <div className="filings-metrics" aria-label="所选报告期关键指标">{headlineMetrics.map(key=>{
         const fact=selected.facts[key];
@@ -136,8 +140,8 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
       <ProfitBridge steps={bridge} unit={unit} scale={scale}/>
     </>}
     {view==='statements' && <>
-      <nav className="comparison-tools" aria-label="报表定位">{statements.map(group=>
-        <Button key={group.title} onClick={()=>statementRefs.current.get(group.title)?.focus()}>{group.title}</Button>)}</nav>
+      <nav className="comparison-tools" aria-label="报表定位"><small>跳至</small>{statements.map(group=>
+        <Button key={group.title} onClick={()=>{const section=statementRefs.current.get(group.title);section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});}}>{group.title}</Button>)}</nav>
       <div className="filings-meta">本次仅展示已提取的科目，空缺以 — 表示。同比仅在上年同期基数为正时显示。</div>
       {statements.map(group=><section className="statement-section" key={group.title} tabIndex={-1}
         ref={node=>{if(node)statementRefs.current.set(group.title,node);else statementRefs.current.delete(group.title);}}>
@@ -172,9 +176,9 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
     </>}
 
     {view==='compare' && <Card title="我的重点指标" action={<Button aria-expanded={editing} onClick={()=>setEditing(!editing)}>{editing?'完成':'编辑指标'}</Button>}>
-      {(editing || !comparisonKeys.length) && <>
       <SavedViews title="财报模板" storageKey="fintech.filing.views" value={keys} load={setKeys}
         valid={v => Array.isArray(v) && v.every(k => typeof k === 'string')}/>
+      {(editing || !comparisonKeys.length) && <>
       <Input aria-label="搜索财报指标" placeholder="搜索财报指标" value={query} onChange={e => setQuery(e.target.value)}/>
       <NativeSelect aria-label="添加指标" value="" onChange={e => { if(e.target.value) setKeys([...keys,e.target.value]); }}>
         <option value="">添加指标</option>{Array.from(labels).filter(([k,v]) => !keys.includes(k) && (k+v).toLowerCase().includes(query.toLowerCase())).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</NativeSelect>
@@ -195,7 +199,7 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
       <div className="filings-source"><Icon name="file" size={15}/><a href={selected.filing.source_url} target="_blank" rel="noopener noreferrer">{selected.filing.title}</a>
         <span>披露于 <time dateTime={selected.filing.filing_date}>{selected.filing.filing_date}</time></span></div>
       <div className="table-scroll"><Table className="data-table filings-facts-table"><thead><tr>
-        <th>科目</th><th>原文标签</th><th className="numeric">原始金额（{selected.currency==='CNY'?'元':selected.currency}）</th><th>原件位置</th>
+        <th>科目</th><th>原文标签</th><th className="numeric">原始金额（{rawUnit}）</th><th>原件位置</th>
       </tr></thead><tbody>{Object.entries(selected.facts).map(([key, fact]) =>
         <tr key={key} className={key === picked.metric ? 'selected-row' : undefined}><td>{factName(key, fact)}<small className="fact-original">{fact.label}</small></td><td>{fact.label}</td>
           <td className="numeric" title={fact.value}>{groupedAmount(fact.value)}</td><td><a href={sourceLink(selected.filing, fact)} target="_blank"

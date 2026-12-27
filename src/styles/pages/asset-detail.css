@@ -33,3 +33,9 @@
   .asset-content { padding:5px; }
   .asset-workspace .tabs { max-width:100%; overflow-x:auto; }
 }
+
+@media(max-width:800px) {
+  .drawer .asset-directory .market-asset-list { display:block; max-height:calc(100dvh - 230px); overflow:auto; }
+  .drawer .asset-directory .market-asset-item { width:100%; max-width:none; min-width:0; }
+  .drawer .asset-directory .asset-list-labels { display:grid; }
+}

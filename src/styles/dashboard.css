@@ -221,3 +221,9 @@
 .dashboard-picker + details summary { padding:12px 0; cursor:pointer; }
 .dashboard-picker-item:disabled { grid-column:1/-1; }
 .dashboard-picker-item:disabled small { display:block; }
+
+.benchmark-summary > small { display:block; font-size:12px; white-space:nowrap; }
+.dashboard-heading:has(+ .dashboard-editor) { position:sticky; top:42px; z-index:12; background:var(--surface); }
+@media(max-width:850px) {
+  .dashboard-heading:has(+ .dashboard-editor) { top:45px; }
+}

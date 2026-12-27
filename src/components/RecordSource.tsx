@@ -1,6 +1,6 @@
 import { RetryNotice } from './RequestStatus';
 import React, { useEffect, useId, useState } from 'react';
-import { Button } from './ui';
+import { Button, CopyButton } from './ui';
 import { isRecord } from '../lib/validation';
 import { requestJson } from '../services/httpClient';
 
@@ -66,17 +66,22 @@ export default function RecordSource({ domain, recordId, asset, day, metric = 'c
       .finally(() => { if (!c.signal.aborted) setBusy(false); });
     return () => c.abort();
   }, [open, domain, recordId, asset, day, metric, retry]);
+  const id=source?.id || recordId;
+  const row=source?.location.match(/^row:(\d+)$/)?.[1];
   return <div className="record-source">
     {!initialOpen && <Button icon="branch" variant="ghost" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)}>{open ? '收起来源' : '查看来源'}</Button>}
     {open && <div id={contentId} className="record-source-details">
       {busy && <span className="tools-loading" role="status">读取中…</span>}
       {error && <RetryNotice message={error} onRetry={() => setRetry(n => n + 1)}/>}
+      {!busy && !error && !source && <small role="status">未找到对应的来源记录</small>}
       {source && <dl className="key-values">
-        <div><dt>记录编号</dt><dd>{source.id}</dd></div>
         {source.file && <div><dt>原始文件</dt><dd>{source.file}</dd></div>}
-        {source.location && <div><dt>文件内位置</dt><dd>{source.location}</dd></div>}
+        {source.location && <div><dt>{row?'文件行号':'文件内位置'}</dt><dd>{row||source.location}</dd></div>}
         {source.batch && <div><dt>导入批次</dt><dd>{source.batch}</dd></div>}
+        <div><dt>记录编号</dt><dd>{source.id} <CopyButton value={source.id} label="复制编号"/></dd></div>
       </dl>}
+      {!initialOpen && id && <a className="text-link" href={'#/lineage?'+new URLSearchParams({domain,id})}
+        onClick={()=>history.replaceState({...history.state,searchReturn:window.scrollY},'')}>打开数据溯源</a>}
     </div>}
   </div>;
 }

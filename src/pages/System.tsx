@@ -13,10 +13,8 @@ const serviceState = new Map([['embedded','进程内'],['registered','已注册'
 const localTime=(s:string)=>new Date(s).toLocaleString('zh-CN',{hour12:false});
 async function inspect(signal:AbortSignal) {
   const started=performance.now();
-  const [status,ops,market]=await Promise.all([
+  const [status,ops]=await Promise.all([
     read<unknown>('stream/status',signal),read<unknown>('stream/operations',signal),
-    requestJson('/market-api/v1','assets?limit=1',{signal}).then(r=>
-      r.status===200 && isRecord(r.body) && Array.isArray(r.body.items)).catch(()=>false),
   ]);
   const elapsed=performance.now()-started;
   if (!isRecord(status)||!isRecord(status.components)||!Object.values(status.components).every(v=>typeof v==='boolean')||
@@ -32,44 +30,53 @@ async function inspect(signal:AbortSignal) {
   });
   const policies=ops.policies.flatMap((p:unknown)=>isRecord(p)&&isFiniteNumber(p.version)&&isFiniteNumber(p.ttl_seconds)&&isText(p.changed_at)?
     [{id:p.version,ttl:p.ttl_seconds,date:p.changed_at,source:isFiniteNumber(p.restored_from)?p.restored_from:null}]:[]);
-  return {market,checked:ops.checked_at,elapsed,services,components:Object.entries(status.components).sort((a,b)=>Number(a[1])-Number(b[1])),ready:status.ready,ttl:ops.ttl_seconds,sessions,policies};
+  return {checked:ops.checked_at,elapsed,services,components:Object.entries(status.components).sort((a,b)=>Number(a[1])-Number(b[1])),ready:status.ready,ttl:ops.ttl_seconds,sessions,policies};
 }
 
 export default function System() {
   const [data,setData]=useState<Awaited<ReturnType<typeof inspect>>>();
+  const [market,setMarket]=useState<boolean>();
+  const [checked,setChecked]=useState('');
+  const [busy,setBusy]=useState(false);
   const [failed,fail]=useState(false);
   const [rev,refresh]=useState(0);
   useEffect(()=>{
     const c=new AbortController();
     let timer:ReturnType<typeof setTimeout>;
     async function load(){
-      try {
-        const next=await inspect(c.signal);
-        if (!c.signal.aborted) { setData(next);fail(false); }
-      } catch { if(!c.signal.aborted) fail(true); }
-      if(!c.signal.aborted) timer=setTimeout(load,15000);
+      setBusy(true);
+      const [replay,catalog]=await Promise.allSettled([
+        inspect(c.signal),
+        requestJson('/market-api/v1','assets?limit=1',{signal:c.signal})
+      ]);
+      if(c.signal.aborted)return;
+      setChecked(new Date().toISOString());
+      setBusy(false);
+      setMarket(catalog.status==='fulfilled' && catalog.value.status===200 && isRecord(catalog.value.body) && Array.isArray(catalog.value.body.items));
+      fail(replay.status==='rejected');
+      if(replay.status==='fulfilled')setData(replay.value);
+      timer=setTimeout(load,15000);
     }
     void load();
     return ()=>{c.abort();clearTimeout(timer);};
   },[rev]);
 
   return <>
-    <PageHead title="服务状态" actions={<Button icon="refresh" onClick={()=>refresh(n=>n+1)}>刷新</Button>}/>
-    {failed && <RetryNotice message={'服务状态读取失败'+(data?'，上次成功检查于 '+localTime(data.checked):'')} onRetry={()=>refresh(n=>n+1)}/>}
-    {!failed && !data && <LoadingStatus/>}
+    <PageHead title="服务状态" actions={<Button icon="refresh" busy={busy} onClick={()=>refresh(n=>n+1)}>刷新</Button>}/>
+    {!checked && <LoadingStatus/>}
+    {checked && <Card title="功能状态" action={<small className="muted">检查于 {localTime(checked)} · 每 15 秒刷新</small>}>
+      <div className="ev-health">
+        <div><span>行情目录</span><Badge tone={market?'green':'red'} dot>{market?'可读取':'读取失败'}</Badge></div>
+        <div><span>历史回放</span><Badge tone={failed?'red':data?.ready?'green':'amber'} dot>{failed?'检查失败':data?.ready?'已就绪':'尚未就绪'}</Badge></div>
+      </div>
+    </Card>}
+    {failed && <RetryNotice message={'回放状态读取失败'+(data?'，下方为上次成功结果 · '+localTime(data.checked):'')} onRetry={()=>refresh(n=>n+1)}/>}
     {data && <div className="ev-page" data-operations>
-      <Card title={failed?'上次检查结果':'功能状态'} action={<span className="muted">{localTime(data.checked)} · 每 15 秒刷新</span>}>
-        <div className="ev-health">{[
-          {name:'行情目录',ok:data.market,status:data.market?'可读取':'读取失败'},
-          {name:'历史回放',ok:data.ready,status:data.ready?'已就绪':'尚未就绪'},
-          ...data.services.map(s=>({name:serviceNames.get(s.name)||s.name,ok:s.state!=='unresolved',status:serviceState.get(s.state)}))
-        ].sort((a,b)=>Number(a.ok)-Number(b.ok)).map(s=><div key={s.name}><span>{s.name}</span><Badge tone={s.ok?'neutral':'red'} dot>{s.status}</Badge></div>)}</div>
-      </Card>
       <details><summary>依赖与耗时</summary>
       <Card title="回放链路" action={<Badge tone={data.ready?'green':'amber'} dot>{data.ready?'回放就绪':'尚未就绪'}</Badge>}>
         <div className="ev-health">{data.components.map(([name,up])=>
           <div key={name}><span>{componentNames.get(name)||name}</span><Badge tone={up?'green':'red'} dot>{up?'正常':'异常'}</Badge></div>)}</div>
-        <div className="ev-note">本次浏览器读取耗时 {data.elapsed.toFixed(1)} ms</div>
+        <div className="ev-note">回放状态读取耗时 {data.elapsed.toFixed(1)} ms</div>
       </Card>
 
         <Card title="服务发现" subtitle="紧凑部署在同一进程内调用。独立部署通过 Redis 发现服务，健康实例每 4 秒续约，12 秒过期。">

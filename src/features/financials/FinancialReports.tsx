@@ -109,12 +109,18 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
   const years=disclosureYears(1990,yearNow).map(y=><option key={y}>{y}</option>);
   const [query, setQuery] = useState<Query|undefined>(security ? {...security,start,end} : undefined);
   const [view, setView] = useState<View>('archive');
-  return <div className="financials">
+  const [editing,setEditing]=useState(false);
+  const filters=<>
+    {query && !editing && <div className={'filings-summary'+(view==='analysis'?' analyzing':'')}>
+      <strong>{marketNames[query.market]} · {query.symbol} · {query.start}{query.start!==query.end && '–'+query.end} 年</strong>
+      <Button onClick={()=>setEditing(true)}>更换</Button>
+    </div>}
+    <div className="filings-filters">
     <form className="filings-search" onSubmit={event => {
       event.preventDefault();
       const code = symbol.trim().toUpperCase();
       if (code) {
-        setView('archive');
+        setEditing(false);setView('archive');
         setQuery({ market, symbol: market === 'HK' ? code.padStart(5, '0') : code, start,end });
       }
     }}>
@@ -136,11 +142,14 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
       </a>
     </form>
     {!security && <CompanySearch market={market} symbol={symbol} choose={setSymbol}/>}
-    {query && <FilingWorkspace onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/>}
+    </div>
+  </>;
+  return <div className="financials">
+    {query ? <FilingWorkspace filters={filters} onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/> : filters}
   </div>;
 }
 
-function FilingWorkspace({ query, view, setView, onFilings }: LinkedReports & { query: Query; view: View; setView: (next: View) => void }) {
+function FilingWorkspace({ filters, query, view, setView, onFilings }: LinkedReports & { filters:React.ReactNode; query: Query; view: View; setView: (next: View) => void }) {
   const [selected, setSelected] = useState<Filing[]>([]);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
   const viewTabs = React.useRef<HTMLDivElement>(null);
@@ -166,12 +175,13 @@ function FilingWorkspace({ query, view, setView, onFilings }: LinkedReports & { 
   return <>
     {selected.length > 0 && <div ref={viewTabs} className="filings-view-tabs"><Tabs value={view} onChange={next => setView(next as View)}
       items={[{ id: 'archive', label: '披露原件' }, { id: 'analysis', label: '财务分析', count: selected.length }]}/></div>}
+    {filters}
     <div hidden={view !== 'archive'}>
       <FilingList onFilings={onFilings} key={query.start+"-"+query.end} query={query} selected={selected} analyze={analyze}/>
     </div>
     {selected.length > 0 && <div hidden={view !== 'analysis'} className="filings-results">
       <div className="filings-selection">{selected.map(filing =>
-        <SelectedFiling key={filing.id} filing={filing} receive={receive} remove={() => remove(filing)}/>)}</div>
+        <SelectedFiling key={filing.id} filing={filing} change={()=>setView('archive')} receive={receive} remove={() => remove(filing)}/>)}</div>
       {view === 'analysis' && <FinancialCharts periods={selected.flatMap(f => analyses[f.id]?.periods ?? [])}/>}
     </div>}
   </>;
@@ -244,7 +254,7 @@ function FilingList({ query, selected, analyze, onFilings }: LinkedReports & { q
   </Card>;
 }
 
-function SelectedFiling({ filing, receive, remove }: { filing: Filing; receive: (id: string, result: Analysis) => void; remove: () => void }) {
+function SelectedFiling({ filing, receive, remove, change }: { change:()=>void; filing: Filing; receive: (id: string, result: Analysis) => void; remove: () => void }) {
   const [result, setResult] = useState<Analysis>();
   const [ocr, setOcr] = useState<Analysis>();
   const [error, setError] = useState('');
@@ -269,8 +279,9 @@ function SelectedFiling({ filing, receive, remove }: { filing: Filing; receive: 
         </div>
       </div>
       <a target="_blank" rel="noopener noreferrer" href={filing.source_url}>查看原件 <Icon name="external" size={13}/></a>
-      {filing.format === 'PDF' ? <FilingOcr filing={filing} onResult={setOcr} remove={remove}/> :
-        <Button variant="ghost" onClick={remove} aria-label={'移除 ' + filing.title}>移除</Button>}
+      {combined && !combined.periods.length && <Button onClick={change}>换一份报告</Button>}
+      {filing.format==='PDF' && <FilingOcr filing={filing} onResult={setOcr}/>}
+      <Button variant="ghost" onClick={remove} aria-label={'移除 ' + filing.title}>移除</Button>
     </div>
     {error && <RetryNotice message={error} onRetry={() => setRetry(n => n + 1)}/>}
     {!combined && !error ? <LoadingStatus message="正在从原件提取数据"/> :

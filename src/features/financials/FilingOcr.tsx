@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Menu } from '@base-ui/react/menu';
 import { Button, Field, Modal } from '../../components/ui';
 import { Input } from '../../components/ui/input';
 import { isRecord, isText } from '../../lib/validation';
 import { requestJson } from '../../services/httpClient';
 import { parseAnalysis, type Analysis, type Filing } from './model';
 
-export function FilingOcr({ filing, onResult, remove }: { remove: () => void; filing: Filing; onResult: (analysis: Analysis) => void }) {
+export function FilingOcr({ filing, onResult }: { filing: Filing; onResult: (analysis: Analysis) => void }) {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -59,15 +58,7 @@ export function FilingOcr({ filing, onResult, remove }: { remove: () => void; fi
     void step();
   }
   return <>
-    <Menu.Root>
-      <Menu.Trigger className="filing-more" aria-label={'更多操作 ' + filing.title}>{progress || (error ? '识别失败' : download ? '识别完成' : '更多')} ···</Menu.Trigger>
-      <Menu.Portal><Menu.Positioner className="workbench-menu-positioner" align="end" sideOffset={4}>
-        <Menu.Popup className="filing-actions">
-          <Menu.Item onClick={() => setOpen(true)}>PaddleOCR 补充识别（可选）</Menu.Item>
-          <Menu.Item onClick={remove}>移除财报</Menu.Item>
-        </Menu.Popup>
-      </Menu.Positioner></Menu.Portal>
-    </Menu.Root>
+    <Button variant="ghost" onClick={()=>setOpen(true)}>{progress || (error?'识别失败，重试':download?'识别完成':'使用 PaddleOCR')}</Button>
     {open && <Modal title="PaddleOCR-VL-1.8 云端识别" onClose={() => setOpen(false)}>
     <div className="filing-ocr">
     <strong>{filing.title}</strong>

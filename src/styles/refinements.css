@@ -272,6 +272,13 @@ textarea {
   font-weight: 600;
 }
 
+.tabs.local-tabs {
+  width:fit-content; max-width:100%; margin:0; gap:2px; padding:3px;
+  background:var(--surface-soft); border:0; border-radius:7px;
+}
+.tabs.local-tabs > button { padding:0 10px; min-height:30px; border:0; border-radius:5px; }
+.tabs.local-tabs > button.active { color:var(--accent-dark); background:var(--surface); }
+
 /* Tables */
 .data-table .numeric,
 .screen-results .numeric {
@@ -397,30 +404,6 @@ textarea {
 }
 
 /* Market Data workspace: docked split-pane asset tree + compact quote header. */
-.market-workspace-head {
-  padding-bottom: 0;
-  min-height: 33px;
-  gap: 8px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.market-workspace-head .page-head {
-  padding-bottom: 6px;
-  border-bottom: 0;
-  min-height: 0;
-}
-
-.market-workspace-head .tabs {
-  border-bottom: 0;
-  min-height: 31px;
-  margin: 0;
-}
-
-.market-workspace-head + .market-section,
-.market-section {
-  margin-top: 10px;
-}
-
 .market-layout {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
@@ -598,17 +581,6 @@ textarea {
   line-height: 1.45;
 }
 
-.news-story {
-  padding: 7px 12px;
-  gap: 16px;
-}
-
-.news-story h2 {
-  margin: 3px 0 0;
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-
 .agenda-day {
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 14px;
@@ -775,6 +747,7 @@ section[aria-label="编辑筛选条件"] label {
 }
 
 /* Tushare WebClient split-pane API Console & Data Tools. */
+.api-picker { display:none; }
 .api-console-layout {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
@@ -844,15 +817,20 @@ section[aria-label="编辑筛选条件"] label {
 
 .api-request-card form {
   display: grid;
-  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0,1fr) auto;
   align-items: end;
   gap: 8px 10px;
   padding: 9px 11px;
 }
 
-.api-request-card form > .field {
-  margin: 0;
-}
+.api-request-card form > :is(code,details) { grid-column:1/-1; }
+.api-request-card form > details { grid-row:3; }
+.api-request-card form:has(details[open]) > details { grid-row:2; }
+.api-request-card form > .api-request-actions { grid-column:-2/-1; }
+.api-request-card form > .comparison-tools { min-width:0; }
+.api-request-card form input { max-width:100%; }
+.api-request-card form .field { margin-bottom:0; min-width:0; }
+.api-response-status { flex-wrap:wrap; }
 
 .api-request-line {
   display: grid;
@@ -863,11 +841,6 @@ section[aria-label="编辑筛选条件"] label {
 
 .api-request-line > .field {
   margin: 0;
-}
-
-.api-request-card form > .field[data-body],
-.api-request-card form > .field:nth-child(3) {
-  grid-column: 1 / -1;
 }
 
 .api-request-actions {
@@ -909,6 +882,11 @@ section[aria-label="编辑筛选条件"] label {
   font-size: 18px;
 }
 
+.lineage-lookup-card > .comparison-tools, .lineage-lookup-card summary { padding:8px 10px; }
+.lineage-lookup-card summary { cursor:pointer; font-weight:600; }
+.lineage-lookup .field { min-width:0; }
+.lineage-lookup input { width:100%; }
+.record-source-details > .text-link { display:inline-block; margin-top:8px; }
 .lineage-lookup-card {
   max-width: none;
   background: var(--pane-bg);
@@ -927,6 +905,7 @@ section[aria-label="编辑筛选条件"] label {
   padding: 10px 12px;
 }
 
+.color-options > button:not(.selected)::after { content:""; width:15px; }
 .color-options > button {
   padding: 5px 9px;
   border-radius: var(--radius);
@@ -962,15 +941,17 @@ section[aria-label="编辑筛选条件"] label {
 
 @media (max-width: 960px) {
   .api-console-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0,1fr);
     min-height: 0;
   }
-  .api-catalog.card {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
+  .api-catalog.card { display:none; }
+  .api-picker { display:block; padding:10px 12px 0; }
+  .api-request-card .card-head { display:none; }
+  .api-picker .field { display:flex; flex-direction:row; gap:10px; align-items:center; margin:0; }
+  .api-picker [data-slot=native-select-wrapper], .api-picker select { flex:1; width:100%; }
+  .api-request-column { grid-template-columns:minmax(0,1fr); }
   .api-request-card form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0,1fr);
   }
 }
 
@@ -1018,11 +999,19 @@ section[aria-label="编辑筛选条件"] label {
   .screen-results td {
     padding: 4px 6px;
   }
-  .data-table:is(.indicator-origins, .run-list) tbody td {
+  .data-table:is(.indicator-origins, .run-list, .issue-groups) tbody td {
     height: auto;
     padding: 0;
     border: 0;
   }
+  .preferences-card .color-options { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .preferences-card .color-options > button { gap:4px; justify-content:center; padding:6px 2px; }
+  .settings-preview { padding:10px; }
+  .settings-preview .data-table { min-width:0; }
+  .settings-preview .data-table :is(th,td) { font-size:12px; padding-inline:3px; }
+  .settings-preview td:first-child { white-space:normal; overflow-wrap:anywhere; }
+  .settings-preview td small { display:block; font-size:11px; }
+  .compact-density .settings-preview .data-table td { padding-block:2px; line-height:1.25; }
   .api-request-line {
     grid-template-columns: 82px minmax(0, 1fr);
   }

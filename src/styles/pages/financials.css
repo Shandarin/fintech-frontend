@@ -1,4 +1,10 @@
-.financials, .financials-analysis, .filings-results:not([hidden]) {
+.filings-summary { display:none; }
+.filings-view-tabs .tabs { margin-bottom:0; }
+@media(max-width:800px) {
+  .filings-summary { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .filings-summary + .filings-filters { display:none; }
+}
+.financials, .filings-filters, .financials-analysis, .filings-results:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0,1fr);
   min-width: 0;
@@ -38,9 +44,6 @@
 .filings-search input, .filings-search select, .financials-period-controls select { width: 100%; }
 .filings-search input { font-variant-numeric: tabular-nums; }
 .filings-search input[type=text] { text-transform: uppercase; }
-.filings-view-tabs .tabs { margin: 0; width: fit-content; background: var(--surface-soft); padding: 3px; border: 0; border-radius: 7px; gap: 2px; }
-.filings-view-tabs .tabs > button { padding: 0 12px; height: 30px; border: 0; border-radius: 5px; }
-.filings-view-tabs .tabs > button.active { background: var(--surface); box-shadow: 0 1px 3px #0002; color: var(--ink); }
 .filings-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 17ch; }
 .filings-table td:first-child strong { font-weight: 600; }
 .filings-table small { display: block; color: var(--muted); font-size: 12px; }
@@ -74,6 +77,7 @@
 .filings-source span { margin-left: auto; }
 .financials-analysis-head, .financials-period-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .financials-period-controls { width: 100%; }
+.filing-scope { display:contents; }
 .financials-period-controls .btn { margin-left: auto; }
 .financials-period-controls .field { display: flex; align-items: center; gap: 6px; }
 .financials-period-controls select { width: auto; }
@@ -158,7 +162,11 @@
 
   .filings-metrics > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .financials-period-controls { width: 100%; }
-  .financials-period-controls .field { flex: auto; }
+  .financials-period-controls .filing-scope {
+    display:grid; width:100%; gap:6px;
+    grid-template-columns:minmax(0,1fr) clamp(104px,31vw,146px) 68px;
+  }
+  .filing-scope .field, .filing-scope [data-slot=native-select-wrapper], .filing-scope select { min-width:0; width:100%; }
   .filings-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .financials .filings-metrics > * { padding: 8px; }
   .filings-bridge { padding-inline: 8px; }
@@ -227,3 +235,15 @@
   .financials .filings-facts-table { table-layout:fixed; width:100%; min-width:0; }
   .fact-original { display:block; color:var(--muted); font-size:11px; }
 }
+
+@media(max-width:600px) {
+  .financials-analysis .tabs.local-tabs > button { padding-inline:6px; font-size:12px; }
+}
+
+.filings-summary.analyzing { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+.filings-summary.analyzing + .filings-filters { display:none; }
+.financials-analysis [tabindex="-1"] { scroll-margin-top:56px; }
+
+.financials-period-controls select.filing-unit { width:68px; }
+.financials-period-controls select.filing-unit:disabled { opacity:1; color:var(--muted); background:var(--surface-soft); }
+.financials-analysis .card > details:has(.comparison-tools) { padding:8px 10px; }

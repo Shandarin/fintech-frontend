@@ -31,18 +31,14 @@ export default function MarketData(): React.ReactElement {
 
   function changeSection(next: string) {
     setTab(next);
-    const query = new URLSearchParams(location.hash.split('?')[1] || '');
-    query.set('tab', next);
-    location.hash = `/data?${query}`;
+    location.hash = '/data?tab='+next;
   }
 
   const standalone = DATA_PAGES.find(page => page.tab === tab);
   const quote = quotes.find(item => item.id === tab) ?? quotes[0];
   return <div className="market-page">
-    <header className="market-workspace-head">
       <PageHead title={standalone?.title ?? '行情'} />
       {!standalone && <Tabs items={quotes} value={quote.id} onChange={changeSection} />}
-    </header>
     <div className="market-section">
       {standalone ? (tab === 'news' ? <Documents /> : <FinancialReports />)
         : <div role="tabpanel" aria-label={quote.label}>

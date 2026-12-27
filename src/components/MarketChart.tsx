@@ -1,3 +1,4 @@
+import { Menu } from '@base-ui/react/menu';
 import { downloadCsv } from '../lib/files';
 import { regimeName, predictionFrom, regimeProbability } from '../features/replay/model';
 import { NativeSelect } from './ui/native-select';
@@ -12,13 +13,14 @@ export type { Quote } from '../features/market/quotes';
 
 const timestamp = (date: string) => Date.parse(date + 'T00:00:00Z');
 
-export type ChartWindow = { preset: number; bounds?: [number, number] };
+export type ChartWindow = { picked?:string; preset: number; bounds?: [number, number] };
 export type Peer = { name: string; rows: Quote[] };
 export type ChartEvent = { date: string; title: string; kind: string };
 const noPeers: Peer[] = [];
 const noEvents: ChartEvent[] = [];
 
-export default function MarketChart({ rows, states, label, asset, windowRef, peers = noPeers, events = noEvents, dataOnly = false, exportRange }: {
+export default function MarketChart({ replay, rows, states, label, asset, windowRef, peers = noPeers, events = noEvents, dataOnly = false, exportRange }: {
+  replay?:{model_id:string;session_id:string};
   exportRange?:(visible:Quote[])=>void; asset?: string; rows: Quote[]; states: PredictionState[]; label: string;
   windowRef?: React.MutableRefObject<ChartWindow>; peers?: Peer[]; events?: ChartEvent[]; dataOnly?: boolean;
 }): React.ReactElement {
@@ -31,7 +33,9 @@ export default function MarketChart({ rows, states, label, asset, windowRef, pee
     return ()=>document.removeEventListener('fullscreenchange',change);
   },[]);
   const [historyOpen,setHistoryOpen] = useState(false);
-  const [picked, setPicked] = useState('');
+  const [picked, setPicked] = useState(windowRef?.current.picked||'');
+  const [display,setDisplay]=useState('');
+  useEffect(()=>{if(windowRef)windowRef.current.picked=picked;},[picked,windowRef]);
   const quotes = useMemo(() => [...new Map(rows.flatMap(row => chartQuoteFrom(row) || []).map(row => [row.business_date, row])).values()]
     .sort((left, right) => left.business_date.localeCompare(right.business_date)), [rows]);
   const pricesByDay = useMemo(() => new Map(quotes.filter(row => row.value !== null).map(row => [row.business_date, Number(row.value)])), [quotes]);
@@ -63,7 +67,7 @@ export default function MarketChart({ rows, states, label, asset, windowRef, pee
       {type:'month',count:1,text:'1月'}, {type:'month',count:3,text:'3月'}, {type:'month',count:6,text:'6月'},
       {type:'year',count:1,text:'1年'}, {type:'year',count:3,text:'3年'}, {type:'all',text:'全部'}
     ];
-    buttons.forEach((button,preset)=>{button.events={click(){if(windowRef)windowRef.current={preset};return undefined;}};});
+    buttons.forEach((button,preset)=>{button.events={click(){if(windowRef)windowRef.current={picked:windowRef.current.picked,preset};return undefined;}};});
     const chart = Highcharts.stockChart(host.current, {
       chart: { height: expanded ? Math.max(320,window.innerHeight-110) : 430, zooming:{type:'x'},  animation: false, backgroundColor: 'transparent', spacing: [8, 8, 8, 6], style: { fontFamily: 'Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif' } },
       credits: { enabled: false },
@@ -84,6 +88,7 @@ export default function MarketChart({ rows, states, label, asset, windowRef, pee
       legend: {enabled:compare},
       xAxis: { crosshair: {width:1,color:'#778699'}, min:restore?.[0], max:restore?.[1],
         events:{afterSetExtremes(e){
+          if(exportRange && Number.isFinite(e.min) && Number.isFinite(e.max))setDisplay([e.min,e.max].map(t=>new Date(t).toISOString().slice(0,10)).join(' 至 '));
           if (windowRef && e.trigger && e.trigger !== 'rangeSelectorButton' && Number.isFinite(e.min) && Number.isFinite(e.max))
             windowRef.current = {...windowRef.current,bounds:[e.min,e.max]};
         }}, lineColor: '#cfd6e0', tickColor: '#cfd6e0', gridLineWidth: 1, gridLineColor: '#f1f4f8', labels: { style: { color: '#5b6878', fontSize: '11px' } } },
@@ -109,6 +114,10 @@ export default function MarketChart({ rows, states, label, asset, windowRef, pee
       ],
     });
     ref.current = chart;
+    if(exportRange){
+      const {min,max}=chart.xAxis[0].getExtremes();
+      if(Number.isFinite(min)&&Number.isFinite(max))setDisplay([min,max].map(t=>new Date(t).toISOString().slice(0,10)).join(' 至 '));
+    }
     return () => { ref.current = null; chart.destroy(); };
   }, [quotes,label,hasPrices,asset,windowRef,peers,availableStates,showReturns,expanded,dataOnly]);
   useEffect(()=>{
@@ -140,8 +149,13 @@ export default function MarketChart({ rows, states, label, asset, windowRef, pee
       {!dataOnly && <div ref={panel} className="asset-chart-panel">
       <div className="asset-chart-actions">
         {hasReturns && <Button aria-pressed={showReturns} onClick={()=>setShowReturns(!showReturns)}>指标 · 日收益率</Button>}
-        <Button onClick={()=>{if(windowRef)windowRef.current={preset:5};ref.current?.xAxis[0].setExtremes(undefined,undefined);}}>复位</Button>
-        {(asset || exportRange) && <Button onClick={exportVisible}>导出图中区间</Button>}
+        <Button onClick={()=>{if(windowRef)windowRef.current={picked,preset:5};ref.current?.xAxis[0].setExtremes(undefined,undefined);}}>复位</Button>
+        {display && <small>当前显示 {display}</small>}
+        {asset ? <Menu.Root><Menu.Trigger className="btn">导出 ▾</Menu.Trigger>
+          <Menu.Portal container={expanded?panel.current:undefined}><Menu.Positioner className="workbench-menu-positioner"><Menu.Popup className="filing-actions">
+            <Menu.Item onClick={exportVisible}>导出图中区间</Menu.Item>
+            <Menu.Item onClick={()=>downloadCsv(asset+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,asset,row.record_id??'']))}>导出全部</Menu.Item>
+          </Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>:exportRange && <Button onClick={exportVisible}>导出图中区间</Button>}
         {document.fullscreenEnabled && <Button onClick={()=>expanded?document.exitFullscreen():panel.current?.requestFullscreen()}>{expanded?'退出全屏':'全屏'}</Button>}
       </div>
       {peers.length>0 && <small>各标的以可视区间首个有效非零报价为基准，显示涨跌幅。日收益率仅对应主标的。</small>}
@@ -149,11 +163,12 @@ export default function MarketChart({ rows, states, label, asset, windowRef, pee
       </div>}
       {selected && <div className="market-chart-source"><div>
         <label>交易日 <NativeSelect aria-label="查看交易日来源" value={selected.business_date} onChange={event => setPicked(event.target.value)}>{pricedRows.slice().reverse().map(row => <option key={row.business_date} value={row.business_date}>{row.business_date}</option>)}</NativeSelect></label>
+        {state && replay && <a className="text-link" href={'#/regimes?'+new URLSearchParams({model:replay.model_id,session:replay.session_id,date:selected.business_date})}>当日回放</a>}
         {state && <strong>{regimeName(state.state_name)} {probability!=null && regimeProbability(probability)}</strong>}
         {picked && day!==pricedRows.at(-1)?.business_date && <Button onClick={()=>setPicked(pricedRows.at(-1)!.business_date)}>回到最新</Button>}
         <Info label="选择交易日">可选择日期或点击曲线，查看对应记录来源。</Info>
       </div>{(selected.record_id || asset) && <RecordSource key={selected.record_id || selected.business_date} domain={asset ? 'market' : 'indicator'} recordId={selected.record_id} asset={asset} metric={label==='债券收益率'?'yield':'close'} day={selected.business_date}/>}</div>}
-      {availableStates.length > 0 && <div className="market-chart-legend" aria-label="回放状态图例">{Array.from(new Map(availableStates.map(state => [state.state_id, state])).values()).map(state => <span key={state.state_id}><i style={{ background: STATE_COLORS[state.state_id % STATE_COLORS.length] }}/>{regimeName(state.state_name)}</span>)}</div>}
+      {!dataOnly && availableStates.length > 0 && <div className="market-chart-legend" aria-label="回放状态图例">{Array.from(new Map(availableStates.map(state => [state.state_id, state])).values()).map(state => <span key={state.state_id}><i style={{ background: STATE_COLORS[state.state_id % STATE_COLORS.length] }}/>{regimeName(state.state_name)}</span>)}</div>}
       <details key={dataOnly?'data':'chart'} open={dataOnly || historyOpen} onToggle={e=>{if(!dataOnly)setHistoryOpen(e.currentTarget.open);}} className="chart-data-details"><summary>历史记录 · 选中日置顶，其余由新到旧</summary>{(historyOpen || dataOnly) && <div><Table className="data-table"><thead><tr><th>日期</th><th className="numeric">{label}</th>{hasReturns && <th className="numeric">日收益率</th>}</tr></thead><tbody>{[...quotes.filter(row=>row.business_date===day),...quotes.filter(row=>row.business_date!==day).reverse()].map(row => <tr key={row.business_date} aria-current={row.business_date===day?"date":undefined}><td>{row.business_date}</td><td className="numeric">{row.value??"—"}</td>{hasReturns && <td className="numeric">{typeof row.daily_return === 'number' ? (row.daily_return * 100).toFixed(2) + '%' : null}</td>}</tr>)}</tbody></Table></div>}</details>
     </>}
   </div>;

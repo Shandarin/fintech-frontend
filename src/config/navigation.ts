@@ -38,3 +38,13 @@ export function monitoringAlias(hash:string) {
   if(!query.has('tab')) query.set('tab','events');
   return '#/monitoring?'+query;
 }
+
+export function replayHash(hash:string, model:string, session?:string, date?:string) {
+  const [path, search] = hash.split('?');
+  const query = new URLSearchParams(search);
+  for (const key of ['asset','session','date','view','event','feature']) query.delete(key);
+  query.set('model',model);
+  if (session) query.set('session',session);
+  if (date) query.set('date',date);
+  return path+'?'+query;
+}

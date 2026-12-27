@@ -95,24 +95,23 @@ export default function EconomicCalendar(): React.ReactElement {
         {monday && <strong>{monday.slice(0, 4)} 年 {Number(monday.slice(5, 7))} 月 {Number(monday.slice(8))} 日 — {Number(shift(monday, 6).slice(5, 7))} 月 {Number(shift(monday, 6).slice(8))} 日</strong>}
         <IconButton icon="chevron" label="下一周" onClick={() => setDate(shift(date || today, 7))} />
         <Button onClick={() => setDate(today)}>今天</Button>
-      </div>
-      <div className="calendar-date-controls">
-        <Field label="日期"><Input type="date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value); }} /></Field>
+
+        <Input aria-label="日期" type="date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value); }} />
         <IconButton icon="refresh" label="刷新经济日历" disabled={loading || initialLoading} onClick={retry} />
       </div>
     </div>
-    {latest && <Button variant="ghost" onClick={()=>setDate(latest)}>最新有数据日期 · {latest}</Button>}
+    {latest && latest!==today && <Button variant="ghost" onClick={()=>setDate(latest)}>最近有数据 · {latest}</Button>}
     {monday && <div className="calendar-days" role="group" aria-label="选择本周日期">
       {Array.from({length:7},(_,i)=>{
         const day=shift(monday,i);
         const events=result.find(row=>row.day===day)?.events;
         return <button key={day} type="button" aria-label={day} aria-pressed={day===date} onClick={()=>setDate(day)}>
-          周{'一二三四五六日'[i]}<strong>{Number(day.slice(8))}</strong><small>{events?events.length+' 项':'—'}</small>
+          {day===today?'今天':'周'+'一二三四五六日'[i]}<strong>{Number(day.slice(8))}</strong><small>{events?events.length+' 项':'—'}</small>
         </button>;
       })}
     </div>}
     {!loading && selected && !available.length && <p role="status">{date} 暂无记录
-      {latest && latest!==date && <Button onClick={()=>setDate(latest)}>返回 {latest}</Button>}</p>}
+      {latest && latest!==date && <Button onClick={()=>setDate(latest)}>查看最近有数据的日期 · {latest}</Button>}</p>}
     {(error || initialError) && <RetryNotice message={error || initialError} onRetry={retry}/>}
     {(loading || initialLoading) && <LoadingStatus message="正在加载日历"/>}
     {available.length > 0 && <Card className="economic-agenda">

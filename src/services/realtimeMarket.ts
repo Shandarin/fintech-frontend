@@ -9,6 +9,10 @@ export type IntradayResponse = {status:string; data?:Intraday|null; freshness?:s
 export function validWatch(value:unknown):string[] {
   return Array.isArray(value) ? [...new Set(value.filter((v):v is string => typeof v==='string' && /^[A-Z0-9:_./-]{1,80}$/.test(v)))].slice(0,100) : [];
 }
+export function realtimeOnlyIds(saved: string[], catalog: {id:string}[], group?: string[]) {
+  const historical = new Set(catalog.map(item => item.id));
+  return validWatch(saved).filter(id => !historical.has(id) && (!group || group.includes(id)));
+}
 export function priceFields(q:QuoteView['quote']):{label:string;price:Price}[] {
   return ([['成交',q.last_price],['指数',q.index_value],['参考汇率',q.indicative_rate],['买价',q.bid_price],['卖价',q.ask_price]] as [string,Price|null][])
     .filter((v):v is [string,Price]=>v[1]?.value!=null).map(([label,price])=>({label,price}));

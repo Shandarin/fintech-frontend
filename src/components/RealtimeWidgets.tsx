@@ -55,7 +55,7 @@ export function AddWatchlist({market}:{market:RealtimeMarket}) {
     </Modal>}
   </>;
 }
-function Status({market}:{market:RealtimeMarket}) {
+export function RealtimeStatus({market}:{market:RealtimeMarket}) {
   if(market.status==='已连接' && !market.failure)return null;
   return <p className="small muted" role="status">{market.status}{market.failure?' · '+market.failure:''}{market.status!=='已连接' && Object.keys(market.quotes).length?'；下方报价不代表当前状态':''}{market.status!=='已连接' && <Button variant="ghost" onClick={market.retry}>重试连接</Button>}</p>;
 }
@@ -88,9 +88,9 @@ export function RealtimeWatchlist({market}:{market:RealtimeMarket}) {
     return (Number(ap)-Number(bp))*(sort==='ASC'?1:-1);
   });
   const venueName=(v:string)=>({XSHG:'沪市',XSHE:'深市',XHKG:'港股',US:'美股',OTC:'外汇',SPOT:'外汇'} as Record<string,string>)[v]||v;
-  if (!market.watch.length) return <><AddWatchlist market={market}/><Status market={market}/></>;
+  if (!market.watch.length) return <><AddWatchlist market={market}/><RealtimeStatus market={market}/></>;
   return <div className="realtime-table-panel">
-    <Status market={market}/>
+    <RealtimeStatus market={market}/>
     <div className="realtime-table-scroll"><Table className="realtime-table">
       <thead><tr><th scope="col"><NativeSelect aria-label="自选市场" value={venues.includes(venue)?venue:'ALL'} onChange={e=>setVenue(e.target.value)}><option value="ALL">全部</option>{venues.map(v=><option key={v} value={v}>{venueName(v)}</option>)}</NativeSelect></th>
         <th scope="col" aria-sort={sort==='ASC'?'ascending':sort==='DESC'?'descending':'none'}><button type="button" onClick={()=>setSort(sort==='ASC'?'DESC':'ASC')}>当前价 <span aria-hidden="true">{sort==='ASC'?'↑':sort==='DESC'?'↓':'↕'}</span></button></th>
@@ -119,7 +119,7 @@ export function IntradayWidget({market}:{market:RealtimeMarket}) {
   return <div className="card-inner">
     <div className="realtime-chart-toolbar"><label>自选资产 <NativeSelect value={market.selected} onChange={e=>market.setSelected(e.target.value)} aria-label="走势资产">
       {!market.watch.length && <option value="">请先添加自选</option>}{market.watch.map(id=><option key={id} value={id}>{instrumentName(id)}</option>)}
-    </NativeSelect></label><Status market={market}/></div>
+    </NativeSelect></label><RealtimeStatus market={market}/></div>
     <RetryNotice message={market.intradayError} onRetry={market.retry}/>
     {data ? <><p><strong>{data.trading_date===today?'今日':'最近来源交易日'} · {data.trading_date}</strong> · 腾讯 · {data.timezone} · {issueText(result.freshness||'UNKNOWN')}</p>
       {data.trading_date!==today && <Info label="交易日期说明">休市或来源尚未更新时显示最近来源交易日，不将旧数据标为今日行情。</Info>}

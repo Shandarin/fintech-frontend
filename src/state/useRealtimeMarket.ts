@@ -3,11 +3,11 @@ import {validWatch,marketRequest,rememberInstruments,MarketHttpError,validSequen
 
 import {useApp} from './AppContext';
 
-export function useRealtimeMarket(active:boolean,showIntraday:boolean) {
+export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:string[]) {
   const [revision,setRevision]=useState(0);
   const retry=()=>setRevision(value=>value+1);
   const {state,update,user}=useApp();
-  const watch=useMemo(()=>validWatch(state.watchlist),[state.watchlist]);
+  const watch=useMemo(()=>validWatch(scope ?? state.watchlist),[scope,state.watchlist]);
   const setWatch=(ids:string[])=>update(s=>({...s,watchlist:[...s.watchlist.filter(id=>!watch.includes(id)),...validWatch(ids)]}));
   const [selected,setSelected]=useState(watch[0]||'');
   const [catalog,setCatalog]=useState<Instrument[]>([]),[quotes,setQuotes]=useState<Record<string,QuoteView>>({});

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Field, Notice, Tabs } from '../../components/ui';
+import { Button, Card, Info, Field, Notice, Tabs } from '../../components/ui';
 import { Input } from '../../components/ui/input';
 import { NativeSelect } from '../../components/ui/native-select';
 import { Table } from '../../components/ui/table';
@@ -42,11 +42,6 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
   const [query, setQuery] = useState<Query|undefined>(security ? {...security,year} : undefined);
   const [view, setView] = useState<View>('archive');
   return <div className="financials">
-    <Card className="filings-query-card" title="财报原件检索" action={
-      <a className="filings-provider" href={markets[market].url} target="_blank" rel="noopener noreferrer">
-        <Icon name="globe" size={14}/>{markets[market].source}<Icon name="external" size={12}/>
-      </a>
-    }>
     <form className="filings-search" onSubmit={event => {
       event.preventDefault();
       const code = symbol.trim().toUpperCase();
@@ -60,12 +55,15 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
       }}>{Object.entries(marketNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</NativeSelect></Field>
       <Field label="证券代码"><Input type="text" readOnly={!!security} value={symbol} autoComplete="off" spellCheck={false}
         inputMode={market === 'US' ? 'text' : 'numeric'} onChange={e => setSymbol(e.target.value.trim())}
-        required maxLength={12} pattern={markets[market].pattern} placeholder={'例如 ' + markets[market].example}/></Field>
+        required maxLength={12} pattern={markets[market].pattern} placeholder={'证券代码，如 ' + markets[market].example}/></Field>
       <Field label="披露年份" hint="按原件发布年份查询，例如上年度的完整年报通常于次年披露。">
         <Input type="number" min="1990" max={yearNow} required value={year} onChange={e => setYear(e.target.value)}/>
       </Field>
       <Button type="submit" icon="search" variant="primary">查询财报</Button>
-    </form></Card>
+      <a className="filings-provider" href={markets[market].url} target="_blank" rel="noopener noreferrer">
+        <Icon name="globe" size={14}/>{markets[market].source}<Icon name="external" size={12}/>
+      </a>
+    </form>
     {query && <FilingWorkspace onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/>}
   </div>;
 }
@@ -101,10 +99,8 @@ function FilingWorkspace({ query, view, setView, onFilings }: LinkedReports & { 
       <FilingList onFilings={onFilings} key={query.year} query={query} selected={selected} toggle={toggle}/>
     </div>
     {selected.length > 0 && <div hidden={view !== 'analysis'} className="filings-results">
-      <Card title="所选财报" className="filings-selected" subtitle="可以跨披露年份选择同一公司的原件。重复期间采用所选文件中披露日期较晚的版本。">
       <div className="filings-selection">{selected.map(filing =>
         <SelectedFiling key={filing.id} filing={filing} receive={receive} remove={() => toggle(filing)}/>)}</div>
-      </Card>
       {view === 'analysis' && <FinancialCharts periods={selected.flatMap(f => analyses[f.id]?.periods ?? [])}/>}
     </div>}
   </>;
@@ -205,13 +201,20 @@ function SelectedFiling({ filing, receive, remove }: { filing: Filing; receive: 
   const combined = React.useMemo(() => ocr ? supplementWithOcr(result, ocr) : result, [result, ocr]);
   useEffect(() => { if (combined) receive(filing.id, combined); }, [combined, filing.id, receive]);
   return <div className="filing-selection-row">
-    <div className="filings-selected-title"><Icon name="file" size={16}/><a target="_blank" rel="noopener noreferrer" href={filing.source_url}>{filing.title}</a>
-      <time dateTime={filing.filing_date}>{filing.filing_date}</time>
-      <Button variant="ghost" onClick={remove} aria-label={'移除 ' + filing.title}>移除</Button></div>
+    <div className="filings-selected-title">
+      <div className="filing-identity">
+        <h2>{filing.title}</h2>
+        <div className="filings-meta">{marketNames[filing.market]} · {filing.symbol} · 披露于 <time dateTime={filing.filing_date}>{filing.filing_date}</time>
+          <Info label="多份财报说明">可以跨披露年份选择同一公司的原件。重复期间采用所选文件中披露日期较晚的版本。</Info>
+        </div>
+      </div>
+      <a target="_blank" rel="noopener noreferrer" href={filing.source_url}>查看原件 <Icon name="external" size={13}/></a>
+      {filing.format === 'PDF' ? <FilingOcr filing={filing} onResult={setOcr} remove={remove}/> :
+        <Button variant="ghost" onClick={remove} aria-label={'移除 ' + filing.title}>移除</Button>}
+    </div>
     {error && <RetryNotice message={error} onRetry={() => setRetry(n => n + 1)}/>}
     {!combined && !error ? <LoadingStatus message="正在从原件提取数据"/> :
       combined?.warnings.length ? <div className="filings-status" role="status">{combined.warnings.join(' ')}</div> :
       combined && !combined.periods.length ? <Notice>本份原件暂无可核对的财务科目</Notice> : null}
-    {filing.format === 'PDF' && <FilingOcr filing={filing} onResult={setOcr}/>}
   </div>;
 }

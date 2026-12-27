@@ -140,7 +140,7 @@ body { color: var(--ink); }
 .market-asset-search { margin: 0 2px 8px; border-radius: 5px; }
 .market-asset-group { margin: 11px 9px 5px; }
 .market-asset-item { min-height: 33px; padding: 6px 9px; border-radius: 4px; font-size: 12px; }
-.market-asset-item.selected { background: #f5f7f8; color: var(--accent); border-left: 2px solid var(--brand); padding-left: 7px; }
+.market-asset-item.selected { background: #f5f7f8; color: var(--accent); }
 .market-detail { gap: 14px; }
 .research-page { gap: 13px; }
 .research-controls { padding: 12px 15px; border-radius: 6px; gap: 12px; }
@@ -182,7 +182,7 @@ body { color: var(--ink); }
 .api-console-layout { grid-template-columns: 210px minmax(0,1fr); gap: 14px; }
 .api-catalog-list { padding: 7px; gap: 2px; }
 .api-catalog-list > button { padding: 8px 9px; border-radius: 4px; }
-.api-catalog-list > button.active { color: var(--accent); background: #f5f7f8; border-left: 2px solid var(--brand); }
+.api-catalog-list > button.active { color: var(--accent); background: #f5f7f8; }
 .api-request-column { gap: 12px; }
 .api-request-card form { padding: 14px 16px; }
 .api-response-code { border-radius: 0 0 6px 6px; }

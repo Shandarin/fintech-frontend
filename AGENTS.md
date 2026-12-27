@@ -8,6 +8,7 @@ Independent React + TypeScript + Vite frontend. Use the shared shadcn/ui Base UI
 - A successful empty API result hides that data section. Keep navigation and useful input controls; show concise errors with retry for failed requests.
 - `src/state/AppContext.tsx`, `src/state/defaultState.ts` and `src/lib/storage.ts` manage display preferences and watchlist IDs. Never restore old synthetic accounts, alerts, sources, permissions or model results.
 - Keep the pure white background, compact density and #F0520F orange accent. Prefer hierarchy, spacing and clear action labels to explanatory microcopy. Put necessary supplementary information in accessible Info tooltips.
+- Do not use colored vertical side bars for decoration or state indicators, including borders, inset shadows and pseudo-elements. Use background, text color or font weight for selection and hover states. Keep structural dividers and focus outlines.
 - Preserve labels, keyboard tabs, modal focus and reduced-motion behavior. Irreversible API writes must retain clear confirmation.
 - Preserve real source/record references and numeric precision in downloads. Never interpret missing values as zero.
 - Test: `npm test`. Build: `npm run build:portable` followed by `npm run build` before release. Both generated deliverables must use the same final source and all page CSS.

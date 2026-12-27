@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Field } from '../../components/ui';
+import { Menu } from '@base-ui/react/menu';
+import { Button, Field, Modal } from '../../components/ui';
 import { Input } from '../../components/ui/input';
 import { isRecord, isText } from '../../lib/validation';
 import { requestJson } from '../../services/httpClient';
 import { parseAnalysis, type Analysis, type Filing } from './model';
 
-export function FilingOcr({ filing, onResult }: { filing: Filing; onResult: (analysis: Analysis) => void }) {
+export function FilingOcr({ filing, onResult, remove }: { remove: () => void; filing: Filing; onResult: (analysis: Analysis) => void }) {
+  const [open, setOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [progress, setProgress] = useState('');
@@ -56,17 +58,30 @@ export function FilingOcr({ filing, onResult }: { filing: Filing; onResult: (ana
     }
     void step();
   }
-  return <details className="filing-ocr"><summary>PaddleOCR-VL-1.6 云端识别</summary>
+  return <>
+    <Menu.Root>
+      <Menu.Trigger className="filing-more" aria-label={'更多操作 ' + filing.title}>{progress || (error ? '识别失败' : download ? '识别完成' : '更多')} ···</Menu.Trigger>
+      <Menu.Portal><Menu.Positioner className="workbench-menu-positioner" align="end" sideOffset={4}>
+        <Menu.Popup className="filing-actions">
+          <Menu.Item onClick={() => setOpen(true)}>PaddleOCR 补充识别（可选）</Menu.Item>
+          <Menu.Item onClick={remove}>移除财报</Menu.Item>
+        </Menu.Popup>
+      </Menu.Positioner></Menu.Portal>
+    </Menu.Root>
+    {open && <Modal title="PaddleOCR-VL-1.8 云端识别" onClose={() => setOpen(false)}>
+    <div className="filing-ocr">
+    <strong>{filing.title}</strong>
     <form onSubmit={start}>
       <Field label="起始页"><Input type="number" min={1} max={1400} value={from} placeholder="首页"
         disabled={!!progress} onChange={e => setFrom(e.target.value)}/></Field>
       <Field label="结束页"><Input type="number" min={Number(from) || 1} max={1400} value={to} placeholder="末页"
         disabled={!!progress} onChange={e => setTo(e.target.value)}/></Field>
-      <Button type="submit" icon="file" busy={!!progress}>开始识别</Button>
+      <Button type="submit" icon="file" busy={!!progress}>启动云端识别</Button>
     </form>
-    <p>将此公开 PDF 提交至 AI Studio。页码留空时识别整份原件，按账户配额使用。</p>
+    <p>默认仅使用原生解析。启动后将此公开 PDF 提交至 AI Studio，补充缺失科目。页码留空时识别整份原件，按账户配额使用。</p>
     {progress && <p role="status">{progress}</p>}
     {error && <p role="alert" className="field-error">{error}</p>}
     {download && <p role="status">识别完成。<a href={download} download>下载逐页 Markdown</a></p>}
-  </details>;
+    </div></Modal>}
+  </>;
 }

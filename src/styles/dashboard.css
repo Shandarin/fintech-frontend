@@ -15,7 +15,7 @@
 .dashboard-span-full { grid-column: span 12; }
 .dashboard-span-wide { grid-column: span 8; }
 .dashboard-span-narrow { grid-column: span 4; }
-.dashboard-widget .card-head { background: #f7f8fa; }
+.dashboard-widget .card-head { background: #e3e3e3; }
 .dashboard-widget .card-title h3 { color: #273746; }
 .dashboard-widget .card-inner { padding: 9px 13px 12px; }
 .dashboard-card-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; }
@@ -181,9 +181,9 @@
 .board-dock { outline:1px solid var(--border); }
 .board-dock .dockview-theme-light {
   --dv-tabs-and-actions-container-height:33px;
-  --dv-tabs-and-actions-container-background-color:#f7f8fa;
-  --dv-activegroup-visiblepanel-tab-background-color:white;
-  --dv-inactivegroup-visiblepanel-tab-background-color:white;
+  --dv-tabs-and-actions-container-background-color:#e3e3e3;
+  --dv-activegroup-visiblepanel-tab-background-color:var(--dv-tabs-and-actions-container-background-color);
+  --dv-inactivegroup-visiblepanel-tab-background-color:var(--dv-tabs-and-actions-container-background-color);
   --dv-separator-border:var(--border);
   --dv-active-sash-color:var(--brand);
   --dv-group-view-background-color:white;

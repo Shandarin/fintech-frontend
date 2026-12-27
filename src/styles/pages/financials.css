@@ -15,20 +15,26 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.filings-query-card.card { background: var(--pane-bg, #f3f5f8); }
-.filings-query-card .card-head { background: var(--table-head, #eef1f5); }
 .financials .filings-provider, .filings-links a, .filings-chart-point a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 .financials .filings-provider { font-size: 12px; color: var(--muted); }
-.filings-search { display: grid; grid-template-columns: minmax(98px,.8fr) minmax(135px,2fr) minmax(108px,.8fr) auto; align-items: end; gap: 10px; padding: 9px 11px; }
+.filings-search { display: grid; grid-template-columns: 100px minmax(130px,320px) 106px auto 1fr; align-items: center; gap: 8px; }
+.filings-provider { justify-self: end; }
+.filings-search .field-label, .financials-period-controls .field-heading {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.filings-search .field { position: relative; }
+.filings-search .field-heading { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 1; }
+.filings-search input[type=number] { padding-right: 28px; }
 .filings-search input, .filings-search select, .financials-period-controls select { width: 100%; }
-.filings-search .btn { min-height: 28px; height: 28px; }
 .filings-search input { font-variant-numeric: tabular-nums; }
 .filings-search input[type=text] { text-transform: uppercase; }
-.filings-view-tabs .tabs { margin: 0; }
+.filings-view-tabs .tabs { margin: 0; width: fit-content; background: var(--surface-soft); padding: 3px; border: 0; border-radius: 7px; gap: 2px; }
+.filings-view-tabs .tabs > button { padding: 0 12px; height: 30px; border: 0; border-radius: 5px; }
+.filings-view-tabs .tabs > button.active { background: var(--surface); box-shadow: 0 1px 3px #0002; color: var(--ink); }
 .filings-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 17ch; }
 .filings-table td:first-child strong { font-weight: 600; }
 .filings-table small { display: block; color: var(--muted); font-size: 12px; }
@@ -42,33 +48,35 @@
 }
 .filings-links { flex-wrap: nowrap; gap: 6px; }
 .filings-links .btn { min-height: 24px; height: 24px; padding: 0 6px; }
-.filings-selection { padding-inline: 11px; }
-.filings-selected { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: stretch; }
-.filings-selected .card-head { border-bottom: 0; border-right: 1px solid var(--border); background: var(--table-head, #eef1f5); }
 .filing-selection-row { padding-block: 5px; border-top: 1px solid var(--hairline); }
 .filing-selection-row:first-child { border-top: 0; }
 .filing-ocr { margin: 4px 0 6px; font-size: 12px; }
-.filing-ocr summary { color: var(--accent-dark); width: fit-content; cursor: pointer; }
 .filing-ocr form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .filing-ocr .field { width: 86px; }
 .filing-ocr p { margin: 4px 0; }
-.filings-selected-title > svg, .filings-source > svg { flex: none; color: var(--muted); }
+.filings-source > svg { flex: none; color: var(--muted); }
 .filings-selected-title a { overflow-wrap: anywhere; font-size: 12.5px; }
-.filings-selected-title time { margin-left: auto; }
+.filing-identity { flex: 1 1 240px; overflow-wrap: anywhere; }
+.filing-identity h2 { font-size: 20px; font-weight: 600; margin: 0 0 3px; }
+.filing-identity .filings-meta, .filings-selected-title a { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.filing-more, .filing-actions { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+.filing-more, .filing-actions [role=menuitem] { padding: 6px 10px; cursor: pointer; }
+.filing-actions { padding: 4px; box-shadow: 0 4px 16px #0002; }
+.filing-more:hover, .filing-actions [data-highlighted] { background: var(--surface-soft); }
 .filings-status { padding: 6px 0; }
 .filings-source { padding: 8px 11px; font-size: 12px; overflow-wrap: anywhere; }
 .filings-source span { margin-left: auto; }
 .financials-analysis-head, .financials-period-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.financials-analysis-head { justify-content: space-between; padding: 7px 10px; background: var(--pane-bg, #f3f5f8); border: 1px solid var(--border); border-radius: 3px; }
-.financials-analysis-head h2 { font-size: 14.5px; letter-spacing: -.02em; margin: 0 0 1px; }
+.financials-period-controls { width: 100%; }
+.financials-period-controls .btn { margin-left: auto; }
 .financials-period-controls .field { display: flex; align-items: center; gap: 6px; }
 .financials-period-controls select { width: auto; }
-.filings-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 1px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: var(--border); }
-.financials .filings-metrics a { display: grid; align-content: start; gap: 2px; padding: 9px 11px; color: var(--ink); background: var(--surface); text-decoration: none; }
+.filings-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(175px,100%),1fr)); gap: 1px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: var(--border); }
+.financials .filings-metrics > * { display: grid; align-content: start; gap: 2px; padding: 9px 11px; color: var(--ink); background: var(--surface); text-decoration: none; }
 .financials .filings-metrics a:hover, .financials .filings-metrics a:focus-visible { background: var(--surface-soft); }
 .financials .filings-metrics a:focus-visible { outline-offset: -3px; }
 .filings-metrics span { display: flex; gap: 6px; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
-.filings-metrics strong, .filings-dupont dd { font-size: clamp(18px,1.8vw,24px); font-weight: 600; letter-spacing: -.03em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.filings-metrics strong, .filings-dupont dd { font-size: clamp(20px,2vw,28px); font-weight: 600; letter-spacing: -.03em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .filings-metrics small { font-size: 12px; color: var(--muted); }
 .financials-chart-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(340px,100%),1fr)); gap: 10px; }
 .financials-chart-grid:empty { display: none; }
@@ -128,14 +136,12 @@
 .filings-breakdown meter::-moz-meter-bar { background: var(--accent); }
 .filings-facts-table td:nth-child(2) { color: var(--muted); }
 @media (max-width: 660px) {
-  .filings-search { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 8px; gap: 7px; }
+  .filings-search { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .filings-provider { grid-column: 1 / -1; }
   .financials-period-controls { width: 100%; }
   .financials-period-controls .field { flex: auto; }
-  .filings-selection { padding-inline: 8px; }
-  .filings-selected { display: block; }
-  .filings-selected .card-head { border-right: 0; border-bottom: 1px solid var(--border); }
   .filings-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .filings-metrics a { padding: 8px; }
+  .financials .filings-metrics > * { padding: 8px; }
   .filings-bridge { padding-inline: 8px; }
   .filings-bridge-row { gap: 6px; }
   .filings-dupont { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 0; }
@@ -144,20 +150,12 @@
 }
 .highlight-table th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; }
 
-.fundamental-ratios {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(155px,100%),1fr));
-  border-block: 1px solid var(--border);
-  margin: 0;
-}
-.fundamental-ratios > div { padding: 8px 12px; }
-.fundamental-ratios dt, .fundamental-ratios small, .fundamental-table small {
+.fundamental-table small {
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
   display: block;
 }
-.fundamental-ratios dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .financials-analysis { grid-template-columns: minmax(0,1fr); }
 .financials-analysis .tabs, .financials-analysis .table-scroll { overflow-x: auto; max-width: 100%; }
 .financials .fundamental-table :is(td,th) { white-space: nowrap; text-align: right; min-width: 116px; }

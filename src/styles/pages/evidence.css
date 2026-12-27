@@ -36,8 +36,8 @@
 .ev-chain {display:grid;grid-template-columns:84px repeat(3,minmax(0,1fr));align-items:center;gap:6px;padding:10px 16px}
 .ev-chain>div {display:flex;align-items:center;gap:6px}
 .ev-chain svg,.ev-path svg {color:var(--muted);flex-shrink:0}
-.ev-chain a {border-left:2px solid var(--border);padding:5px 10px;flex:1}
-.ev-chain a:hover,.ev-list a:hover,.ev-list a[aria-current] {background:var(--accent-soft);border-color:var(--brand)}
+.ev-chain a {padding:5px 10px;flex:1}
+.ev-chain a:hover,.ev-list a:hover,.ev-list a[aria-current] {background:var(--accent-soft)}
 .ev-chain time {font-size:12px;color:var(--accent-dark);margin-right:8px;display:inline-block}
 .ev-trace {display:grid;grid-template-columns:minmax(270px,2fr) minmax(0,3fr);gap:14px;align-items:start}
 .ev-list {max-height:520px;overflow:auto}

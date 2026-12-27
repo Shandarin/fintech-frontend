@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {validWatch,priceFields,validSequence,marketRequest}=require('../.test-build/src/services/realtimeMarket.js');
+const {validWatch,realtimeOnlyIds,priceFields,validSequence,marketRequest}=require('../.test-build/src/services/realtimeMarket.js');
 test('watchlist validation preserves an intentionally empty list and caps unique assets',()=>{
   assert.deepEqual(validWatch([]),[]);
   assert.deepEqual(validWatch(['FX:SPOT:USD:CNH','FX:SPOT:USD:CNH',null,'bad token']),['FX:SPOT:USD:CNH']);
@@ -99,4 +99,12 @@ test('watchlist returns require matching dates and real positive previous close'
   assert.equal(watchlistReturn(q,{...result,data:{...result.data,trading_date:'2026-11-05'}}),null);
   assert.equal(watchlistReturn(q,{...result,freshness:'STALE'}),null);
   assert.equal(watchlistReturn({...q,index_value:null,bid_price:{value:'110'}},result),null);
+});
+
+test('watchlist retains home instruments without duplicating historical or other group rows',()=>{
+  const ids=['EQUITY:XSHG:600519','EQUITY:US:AAPL','CSI300','沪深300'];
+  const catalog=[{id:'CSI300'},{id:'沪深300'}];
+  assert.deepEqual(realtimeOnlyIds(ids,catalog),ids.slice(0,2));
+  assert.deepEqual(realtimeOnlyIds(ids,catalog,[ids[1],'CSI300']),[ids[1]]);
+  assert.deepEqual(realtimeOnlyIds(ids,[],[]),[]);
 });

@@ -512,8 +512,6 @@ textarea {
 .market-asset-item.selected {
   background: var(--accent-soft);
   color: var(--accent-dark);
-  border-left: 2.5px solid var(--brand);
-  padding-left: 6px;
   font-weight: 650;
 }
 
@@ -816,7 +814,6 @@ section[aria-label="编辑筛选条件"] label {
 .api-catalog-list > button.active {
   color: var(--accent-dark);
   background: var(--accent-soft);
-  border-left: 2.5px solid var(--brand);
   font-weight: 600;
 }
 

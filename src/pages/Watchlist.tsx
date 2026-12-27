@@ -8,6 +8,9 @@ import { LoadingStatus, RetryNotice } from '../components/RequestStatus';
 import { visibleAssets, type MarketAsset } from '../features/market/assets';
 import { comparePrices } from '../features/market/comparison';
 import { useCatalog, useComparison } from '../features/market/queries';
+import { instrumentName, issueText, priceFields, realtimeOnlyIds } from '../services/realtimeMarket';
+import { useRealtimeMarket } from '../state/useRealtimeMarket';
+import { RealtimeStatus } from '../components/RealtimeWidgets';
 import { useApp } from '../state/AppContext';
 import { AssetNews } from '../features/documents/Documents';
 import { SavedViews } from '../components/SavedViews';
@@ -104,6 +107,25 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
   </>;
 }
 
+function LiveQuotes({ids}: {ids: string[]}) {
+  const market = useRealtimeMarket(true, false, ids);
+  return <>
+    <RealtimeStatus market={market}/>
+    {ids.map(id => {
+      const view = market.quotes[id];
+      const fields = view?.quote ? priceFields(view.quote) : [];
+      const error = market.errors[id] || view?.error;
+      return <div className="watchlist-row" key={id}>
+        <span>{instrumentName(id)}</span>
+        <div>{fields.length ? fields.map(({label, price}) =>
+          <div key={label}>{label} {price.value} {view.quote.currency}</div>) : '—'}
+          {error && <small>{issueText(error)}</small>}
+        </div>
+      </div>;
+    })}
+  </>;
+}
+
 export default function Watchlist() {
   const app = useApp();
   const {data:catalog,isError:error,refetch:reloadAssets}=useCatalog();
@@ -116,6 +138,8 @@ export default function Watchlist() {
   const allWatched=assets.filter(a=>app.state.watchlist.includes(a.id));
 
   const activeGroup=app.state.watchGroups?.find(g=>g.name===watchGroup);
+  const liveIds = useMemo(() => realtimeOnlyIds(app.state.watchlist, catalog ?? [], activeGroup?.ids),
+    [app.state.watchlist, catalog, activeGroup]);
   const watched = allWatched.filter(item=>!activeGroup || activeGroup.ids.includes(item.id));
   const latest=useLatestQuotes(quotesOpen ? watched : []);
   const quote=(a:MarketAsset)=>latest.data?.quotes.get(a.id);
@@ -132,6 +156,12 @@ export default function Watchlist() {
     <Card title="我的自选"><NativeSelect aria-label="自选分组" value={watchGroup} onChange={e=>{setWatchGroup(e.target.value);setSelection(undefined);}}>
       <option value="">全部自选</option>{app.state.watchGroups?.map(g=><option key={g.name}>{g.name}</option>)}</NativeSelect>
       <Input type="search" aria-label="搜索资产并添加自选" placeholder="搜索资产，添加自选" value={query} onChange={e => setQuery(e.target.value)}/>
+      {!!liveIds.length && <details open><summary>实时行情</summary>
+        {liveIds.map(id => <div className="watchlist-row" key={id}>
+          <span>{instrumentName(id)}{instrumentName(id) !== id && <small> · {id}</small>}</span>
+          <IconButton icon="close" label={'移出自选 ' + id} onClick={() => toggleWatch(id)}/>
+        </div>)}
+      </details>}
       {error ? <RetryNotice message="资产目录加载失败" onRetry={()=>reloadAssets()}/> : !catalog ? <LoadingStatus message="正在加载资产目录"/> : <>
         {query.trim() && <div className="watchlist-results">{matches.length ? matches.map(item => <div className="watchlist-row" key={item.id}><span>{item.id}</span>
           <Button aria-label={'添加 ' + item.id} onClick={() => toggleWatch(item.id)}>添加</Button></div>) : <p>没有匹配的可添加资产</p>}</div>}
@@ -148,6 +178,7 @@ export default function Watchlist() {
     </Card><Comparison ids={selected} assets={assets} onChange={setSelection}/>
 
     {quotesOpen && <Card className="quote-sidebar" title="自选报价" action={<Button aria-label="关闭报价栏" onClick={()=>setQuotesOpen(false)}>关闭</Button>}>
+      {!!liveIds.length && <LiveQuotes ids={liveIds}/>}
       {!latest.data ? <LoadingStatus message="正在加载报价"/> : <>
       {!!latest.data.failures.length && <RetryNotice message={latest.data.failures.join('、')+' 报价读取失败'} onRetry={latest.retry}/>}
       {!!watched.length && <FinancialDataGrid rows={watched} label="自选报价" sortByReturn columns={[

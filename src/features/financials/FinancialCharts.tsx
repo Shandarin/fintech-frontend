@@ -91,7 +91,6 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
   const comparisonKeys=keys.filter(key=>labels.has(key));
   return <>
     <header className="financials-analysis-head">
-      <div><h2>{selected.filing.market} · {selected.filing.symbol} · {basisNames[selected.basis]} · {selected.currency}</h2><span className="filings-meta">{periods.length} 个报告期 · 披露于 {selected.filing.filing_date}</span></div>
       <div className="financials-period-controls">{basisControl}<Field label="报告期末">
         <NativeSelect value={selected.end_date} onChange={e => pick(e.target.value, '')}>{periods.map(period =>
           <option key={period.end_date}>{period.end_date}</option>)}</NativeSelect>
@@ -99,27 +98,28 @@ function ComparablePeriods({ periods, basisControl }: { periods: Period[]; basis
       {view!=='sources' && <Field label="金额单位"><NativeSelect value={scale} onChange={e=>setScale(Number(e.target.value))}>
         {Array.from(units,([value,label])=><option key={value} value={value}>{label}</option>)}
       </NativeSelect></Field>}
+      <span className="filings-meta">{periods.length} 个报告期{view==='sources'?'':' · 单位：'+unit}</span>
       <Button icon="download" onClick={exportFacts}>导出原值</Button>
       </div>
     </header>
     <Tabs items={views} value={view} onChange={setSection}/>
     {view==='overview' && <>
-      {headlineMetrics.length>0 && <div className="filings-metrics" aria-label="所选报告期关键指标">{headlineMetrics.map(key=>{
+      {(headlineMetrics.length>0 || ratios.length>0) && <div className="filings-metrics" aria-label="所选报告期关键指标">{headlineMetrics.map(key=>{
         const fact=selected.facts[key];
         const change=yearChange(fact,previous?.facts[key]);
         return <a key={key} href={sourceLink(selected.filing,fact)} target="_blank" rel="noopener noreferrer"
           title={fact.label+' · '+fact.value+' '+selected.currency+' · 查看原件'}>
           <span>{factName(key,fact)}<Icon name="external" size={12}/></span>
           <strong>{displayAmount(fact.value,scale)}</strong>
-          <small>{unit}{fact.ocr?' · OCR':''}</small>
+          {fact.ocr && <small>OCR</small>}
           {change!==undefined && <small className={change>0?'positive':change<0?'negative':''}>同比 {signed(change)}%</small>}
         </a>;
-      })}</div>}
-      {ratios.length>0 && <dl className="fundamental-ratios">{ratios.map(r=>{
+      })}
+      {ratios.map(r=>{
         const prior=priorRatios.find(p=>p.key===r.key);
-        return <div key={r.key}><dt>{r.label}</dt><dd>{r.value.toFixed(2)}%
-          {prior && <small>同比 {signed(r.value-prior.value)} 个百分点</small>}</dd></div>;
-      })}</dl>}
+        return <div key={r.key}><span>{r.label}</span><strong>{r.value.toFixed(2)}%</strong>
+          {prior && <small>同比 {signed(r.value-prior.value)} 个百分点</small>}</div>;
+      })}</div>}
       <div className="financials-chart-grid">
         <MetricChart periods={periods} metrics={revenueSeries} title="经营趋势" type="line" unit={unit} scale={scale} pick={pick}
           selected={selected} metric={picked.metric}/>

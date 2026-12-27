@@ -229,7 +229,6 @@
   background: #252b38;
   color: #ffffff;
   font-weight: 600;
-  box-shadow: inset 2.5px 0 0 var(--brand, #F0520F);
 }
 
 .workbench-nav-group > a[aria-current="page"] > svg,

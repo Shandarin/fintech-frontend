@@ -49,7 +49,7 @@ export default function DockBoard({board,visible,editing,render,change}:Props) {
     if (!api || applied.current===board) return;
     applied.current=board;
     const panels=Object.fromEntries(DASHBOARD_WIDGETS.filter(w=>visible.includes(w.id)).map(w=>[w.id,{
-      id:w.id,title:w.title,contentComponent:'widget',minimumHeight:96,minimumWidth:190
+      id:w.id,title:cards.get(w.id)?.title??w.title,contentComponent:'widget',minimumHeight:96,minimumWidth:190
     }]));
     api.fromJSON({grid,panels});
   },[api,board,grid,visible]);

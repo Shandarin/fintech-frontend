@@ -6,6 +6,7 @@ export const ChartHeight=React.createContext(232);
 
 export interface WidgetProps {
   id: DashboardWidgetId;
+  title?: string;
   editing: boolean;
   position: number;
   count: number;
@@ -26,7 +27,7 @@ export function WidgetActions({id,editing,position,count,onRemove,onMove,action}
 export function DashboardWidget(props:WidgetProps) {
   const {id,editing,children,span}=props;
   const definition = DASHBOARD_WIDGETS.find(item => item.id === id)!;
-  return <Card title={definition.title} className={`dashboard-widget dashboard-span-${span || definition.span} ${editing ? 'dashboard-editing' : ''}`}
+  return <Card title={props.title??definition.title} className={`dashboard-widget dashboard-span-${span || definition.span} ${editing ? 'dashboard-editing' : ''}`}
     data-widget-id={id}
     action={<WidgetActions {...props}/>}
   ><div className="widget-content" inert={editing}>{children}</div></Card>;

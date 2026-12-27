@@ -204,3 +204,11 @@
   .dashboard-widget .dashboard-asof,.dashboard-widget .dashboard-news-meta time { display:none; }
   .dashboard-widget .card-head { flex-wrap:wrap; }
 }
+
+.guest-market { font-size:12px; font-variant-numeric:tabular-nums; }
+.guest-market a { display:flex; align-items:center; gap:10px; padding:0 10px; height:37px; border-bottom:1px solid var(--border); }
+.guest-market a:hover { background:var(--surface-soft); }
+.guest-market span { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.guest-market time { color:var(--muted); font-size:11px; }
+.guest-market strong,.guest-market b { min-width:62px; text-align:right; }
+@container (max-width:310px) { .guest-market time { display:none; } }

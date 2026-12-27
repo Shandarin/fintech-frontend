@@ -135,3 +135,18 @@ test('Dockview: preserve tab groups, strip unknown views, compact hidden rows an
   assert.deepEqual(readBoard('slot').dock,clean);
   assert.equal(board([...ids,'tools'],cells,clean).dock.root.data.length,3);
 });
+
+test('private watchlists and groups never fall back to another user or visitor',()=>{
+  localStore({});
+  const guest=storage.readState();
+  guest.watchlist=['visitor'];
+  storage.writeState(guest);
+  const member=storage.readState('alice');
+  assert.deepEqual(member.watchlist,[]);
+  member.watchlist=['personal'];
+  member.watchGroups=[{name:'group',ids:member.watchlist}];
+  storage.writeState(member,'alice');
+  assert.deepEqual(storage.readState('alice').watchGroups,member.watchGroups);
+  assert.deepEqual(storage.readState('bob').watchlist,[]);
+  assert.deepEqual(storage.readState().watchlist,['visitor']);
+});

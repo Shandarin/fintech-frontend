@@ -24,7 +24,10 @@ const routeFromHash = (): Route => {
 };
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const user = useSyncExternalStore(subscribeIdentity, account);
-  const [state, setState] = useState<PersistedState>(readState);
+  return <UserState key={user?'member:'+user.username:'guest'} user={user}>{children}</UserState>;
+}
+function UserState({user,children}:{user:Account|null;children:React.ReactNode}) {
+  const [state, setState] = useState<PersistedState>(()=>readState(user?.username));
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [range, setDateRange] = useState({ from: '', to: '' });
@@ -46,12 +49,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [dismissToast]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   useEffect(() => {
-    if (!writeState(state) && !storageWarned.current) {
+    if (!writeState(state,user?.username) && !storageWarned.current) {
       storageWarned.current = true; notify('显示设置仅在当前会话保留', 'info');
     }
     document.body.classList.toggle('red-positive', !state.prefs.positiveGreen);
     document.body.classList.toggle('compact-density', state.prefs.compact);
-  }, [state, notify]);
+  }, [state, notify,user?.username]);
   useEffect(() => {
     const fn = () => { setRoute(routeFromHash()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn);

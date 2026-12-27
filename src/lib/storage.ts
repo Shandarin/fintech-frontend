@@ -10,10 +10,14 @@ const LEGACY_KEY = 'regimelab.workspace.v1';
 const DASHBOARD_VERSION = 3;
 const V2_DEFAULT = ['monitoring', 'realtime-watchlist', 'intraday', 'benchmarks', 'performance', 'regime', 'documents', 'shortcuts', 'tools'];
 const PREVIOUS_DEFAULT_WIDGETS = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
-export function readState(): PersistedState {
+function preferenceKey(owner?:string) {
+  return owner ? STORAGE_KEY+'.user.'+encodeURIComponent(owner) : STORAGE_KEY;
+}
+export function readState(owner?:string): PersistedState {
   const base = initialState();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
+    const personal=localStorage.getItem(preferenceKey(owner));
+    const raw = personal ?? localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (!raw) return base;
     const saved = JSON.parse(raw);
     if (!saved || typeof saved !== 'object') return base;
@@ -35,15 +39,16 @@ export function readState(): PersistedState {
     }
     if (Array.isArray(saved.benchmarks)) base.benchmarks = [...new Set<string>(saved.benchmarks.filter((id: unknown): id is string => typeof id === 'string' && !!id.trim()))];
     // Old watchlist IDs identify synthetic assets, so only read the new key's entries.
-    if (localStorage.getItem(STORAGE_KEY) && Array.isArray(saved.watchlist)) base.watchlist = [...new Set<string>(saved.watchlist.filter((id: unknown): id is string => typeof id === 'string'))];
+    if (!personal) return base;
+    if (Array.isArray(saved.watchlist)) base.watchlist = [...new Set<string>(saved.watchlist.filter((id: unknown): id is string => typeof id === 'string'))];
     if (Array.isArray(saved.watchGroups)) base.watchGroups = saved.watchGroups.flatMap((g: {name?:unknown; ids?:unknown}) =>
       g && typeof g.name === 'string' && Array.isArray(g.ids) ? [{name:g.name, ids:g.ids.filter(id=>base.watchlist.includes(id))}] : []);
   } catch { /* Unavailable or invalid browser storage must not prevent reading the market. */ }
   return base;
 }
-export function writeState(state: PersistedState): boolean {
+export function writeState(state: PersistedState, owner?:string): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schema: 2, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, dashboardDock:state.dashboardDock, dashboardGrid:state.dashboardGrid, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
+    localStorage.setItem(preferenceKey(owner), JSON.stringify({ schema: 2, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, dashboardDock:state.dashboardDock, dashboardGrid:state.dashboardGrid, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
     return true;
   } catch { return false; }
 }

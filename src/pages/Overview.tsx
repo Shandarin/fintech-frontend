@@ -25,6 +25,7 @@ import { ChartHeight, DashboardWidget } from '../features/dashboard/DashboardWid
 import { addDashboardWidget, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, removeDashboardWidget, type DashboardWidgetId } from '../features/dashboard/widgets';
 
 import { DEFAULT_BENCHMARKS, benchmarkSpan, closeReturn } from '../features/dashboard/widgets';
+import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { useCatalog } from '../features/market/queries';
 type Price = { business_date: string; value: string; daily_return: number | null };
 const priceSources = new Map([['intraday', '分时行情'], ['daily_close', '日线收盘'], ['yield_curve', '收益率曲线']]);
@@ -42,8 +43,22 @@ function stateTone(name: string): 'bull' | 'bear' | 'neutral' {
   return label === '牛市' ? 'bull' : label === '熊市' ? 'bear' : 'neutral';
 }
 
+function SavedCloses({ids}:{ids:string[]}) {
+  const {data:catalog}=useCatalog();
+  const assets=catalog?.filter(a=>ids.includes(a.id))??[];
+  const {data}=useLatestQuotes(assets);
+  return <div className="guest-market">{ids.map(id=>{
+    const q=data?.quotes.get(id);
+    return <a key={id} href={'#/data?tab=history&asset='+encodeURIComponent(id)}>
+      <span>{id}</span><time>{q?.business_date}</time>
+      <strong>{q?.value==null?'—':numberZh(q.value)}</strong>
+      <b>{q?.daily_return==null?'—':signedPercent(q.daily_return)}</b>
+    </a>;
+  })}</div>;
+}
+
 export default function Overview(): React.ReactElement {
-  const { state, update, notify } = useApp();
+  const { state, update, notify,user } = useApp();
   const benchmarks = state.benchmarks;
   const [benchmarkEditor, setBenchmarkEditor] = useState(false);
   const {data:assets,isError:catalogError,isLoading:catalogLoading,refetch:retryCatalog}=useCatalog(benchmarkEditor);
@@ -53,9 +68,11 @@ export default function Overview(): React.ReactElement {
   const {editing}=grid;
   const widgets=grid.current.ids;
   const performanceEnabled=widgets.includes('performance');
-  const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(performanceEnabled ? DEFAULT_BENCHMARKS : [])])], [benchmarks, performanceEnabled]);
+  const guestCards=!user && (widgets.includes('monitoring')||widgets.includes('realtime-watchlist'));
+  const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(performanceEnabled || guestCards ? DEFAULT_BENCHMARKS : [])])], [benchmarks, performanceEnabled, guestCards]);
   const toggleBenchmark = (name: string) => update(s => ({ ...s, benchmarks: s.benchmarks.includes(name) ? s.benchmarks.filter(id => id !== name) : [...s.benchmarks, name] }));
-  const market=useRealtimeMarket(widgets.includes('realtime-watchlist') || widgets.includes('intraday'),widgets.includes('intraday'));
+  const market=useRealtimeMarket(!!user && (widgets.includes('realtime-watchlist') || widgets.includes('intraday')),widgets.includes('intraday'));
+  const savedCloses=state.watchlist.filter(id=>!market.watch.includes(id));
   const [resetOpen, setResetOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [quotes, setQuotes] = useState<Record<string, Price[]>>({});
@@ -69,7 +86,7 @@ export default function Overview(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [selectedDocument, setSelectedDocument] = useState('');
   const [period, setPeriod] = useState(90);
-  const wantQuotes = widgets.includes('benchmarks') || widgets.includes('performance');
+  const wantQuotes = guestCards || widgets.includes('benchmarks') || widgets.includes('performance');
   const regimeKey = REGIME_WIDGET_IDS.filter(id => widgets.includes(id as DashboardWidgetId)).join(',');
   const activeRegimeWidgets = useMemo(() => regimeKey ? regimeKey.split(',') : [], [regimeKey]);
   const wantHistory = activeRegimeWidgets.length > 0;
@@ -187,9 +204,25 @@ export default function Overview(): React.ReactElement {
     monitoring:true, benchmarks: true, performance: chart.series.length > 0,
     'regime-a-share': regimeVisible('regime-a-share'), 'regime-bond': regimeVisible('regime-bond'),
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
-    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:true,
+    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:!!user,
   };
   const visible = editing ? widgets : widgets.filter(id => cardVisible[id]);
+  const defaults=DEFAULT_BENCHMARKS.filter(name=>quotes[name]?.length);
+  function guestList(monitor:boolean){
+    const entries=defaults.flatMap(name=>{
+      const rows=quotes[name], last=rows.at(-1)!, start=Number(rows.at(-6)?.value);
+      const change=monitor ? (start>0?Number(last.value)/start-1:null) : closeReturn(rows);
+      return monitor && change===null ? [] : [{name,last,change}];
+    });
+    if(monitor) entries.sort((a,b)=>Math.abs(b.change!)-Math.abs(a.change!));
+    if(!entries.length) return <p className="board-preview" role="status">{loadingDashboard?'正在加载行情…':'暂无可用收盘数据'}</p>;
+    return <div className="guest-market">{entries.map(({name,last,change})=>
+      <a key={name} href={'#/data?tab=history&asset='+encodeURIComponent(name)}>
+        <span>{name}</span><time>{last.business_date}</time>
+        {!monitor && <strong>{numberZh(last.value)}</strong>}
+        <b className={!change?'':change>0?'positive':'negative'}>{change===null?'—':signedPercent(change)}</b>
+      </a>)}</div>;
+  }
   const frameProps = (id:DashboardWidgetId) => ({
     id,editing,position:widgets.indexOf(id),count:widgets.length,onRemove:removeWidget,onMove:grid.move
   });
@@ -198,8 +231,13 @@ export default function Overview(): React.ReactElement {
           <p className="board-preview">{loadingDashboard?'正在加载…':'数据可用时显示此卡片'}</p>
         </DashboardWidget>;
         switch (id) {
-          case 'monitoring': return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
-          case 'realtime-watchlist': return <DashboardWidget key={id} {...frameProps(id)} action={market.watch.length>0 && <AddWatchlist market={market}/>}><RealtimeWatchlist market={market}/></DashboardWidget>;
+          case 'monitoring': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="监控动态" action={<small>默认监控 · 近5个交易日涨跌</small>}>{guestList(true)}</DashboardWidget>;
+            return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
+          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="默认自选" action={<small>收盘价 · 单日涨跌</small>}>{guestList(false)}</DashboardWidget>;
+            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={!!state.watchlist.length && <AddWatchlist market={market}/>}>
+              {(market.watch.length>0 || !state.watchlist.length) && <RealtimeWatchlist market={market}/>}
+              {!!savedCloses.length && <SavedCloses ids={savedCloses}/>}
+            </DashboardWidget>;
           case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}><IntradayWidget market={market}/></DashboardWidget>;
           case 'benchmarks': return <DashboardWidget key={id} {...frameProps(id)} span={benchmarkSpan(available.length)} action={<>{timestamp && <time className="dashboard-asof" dateTime={timestamp}>{timestamp}</time>}<IconButton icon="plus" label="编辑指数行情" onClick={() => setBenchmarkEditor(true)}/></>}>
             {!available.length && !loadingDashboard && <Button variant="ghost" icon="plus" onClick={()=>setBenchmarkEditor(true)}>选择指数</Button>}

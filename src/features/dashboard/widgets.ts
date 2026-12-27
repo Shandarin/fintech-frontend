@@ -1,7 +1,7 @@
 /** Dashboard configuration contains presentation choices only, never financial records. */
 export const DASHBOARD_WIDGETS = [
   { id: 'monitoring', title: '监控动态', icon: 'activity', span: 'narrow' },
-  { id: 'realtime-watchlist', title: '实时自选', icon: 'star', span: 'wide' },
+  { id: 'realtime-watchlist', title: '我的自选', icon: 'star', span: 'wide' },
   { id: 'intraday', title: '当天走势', icon: 'activity', span: 'wide' },
   { id: 'benchmarks', title: '指数行情', icon: 'chart', span: 'wide' },
   { id: 'performance', title: '市场表现', icon: 'activity', span: 'wide' },

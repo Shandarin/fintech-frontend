@@ -74,7 +74,8 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const [connection, setConnection] = useState('');
   const refresh = useRef<() => void>(() => {});
   useEffect(() => {
-    if (user && !user.permissions.includes('monitoring:read')) {
+    if (!user) { setError('请登录后查看个人监控'); return; }
+    if (!user.permissions.includes('monitoring:read')) {
       setError('当前账号无监控权限');
       return;
     }

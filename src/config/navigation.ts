@@ -1,13 +1,12 @@
 import type { Route } from '../types';
 
-export const ROUTES: Route[] = ['monitoring', 'overview', 'watchlist', 'screener', 'heatmap', 'data', 'features', 'regimes', 'alerts', 'quality', 'lineage', 'system', 'api', 'settings'];
+export const ROUTES: Route[] = ['monitoring', 'overview', 'watchlist', 'screener', 'heatmap', 'data', 'regimes', 'alerts', 'quality', 'lineage', 'system', 'api', 'settings'];
 export const NAV: { route: Route; name: string; icon: string; group: 'market' | 'tools' }[] = [
   { route: 'overview', name: '市场总览', icon: 'grid', group: 'market' },
   { route: 'watchlist', name: '自选', icon: 'star', group: 'market' },
   { route: 'screener', name: '资产筛选', icon: 'search', group: 'market' },
   { route: 'heatmap', name: '股票热力图', icon: 'grid', group: 'market' },
   { route: 'data', name: '行情', icon: 'chart', group: 'market' },
-  { route: 'features', name: '市场研究', icon: 'activity', group: 'market' },
   { route: 'regimes', name: '市场回放', icon: 'play', group: 'market' },
   { route: 'monitoring', name: '监控中心', icon: 'activity', group: 'tools' },
   { route: 'quality', name: '数据管理', icon: 'database', group: 'tools' },
@@ -28,9 +27,17 @@ export const MARKET_SHORTCUTS = [
   ...DATA_PAGES,
 ];
 export const SEARCH_DESTINATIONS = [
+  {name:'市场研究',icon:'activity',href:'#/regimes?tab=research'},
   ...NAV.map(item => ({ name: item.name, icon: item.icon, href: `#/${item.route}` })),
   ...MARKET_SHORTCUTS.map(item => ({ name: item.title, icon: item.icon, href: item.href })),
 ];
+
+export function researchAlias(hash:string) {
+  if(!/^#\/?features(?:\?|$)/.test(hash))return;
+  const params=new URLSearchParams(hash.split('?')[1]);
+  params.set('tab','research');
+  return '#/regimes?'+params;
+}
 
 export function monitoringAlias(hash:string) {
   if(!/^#\/?alerts(?:\?|$)/.test(hash)) return;

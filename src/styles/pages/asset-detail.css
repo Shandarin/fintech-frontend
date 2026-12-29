@@ -22,6 +22,37 @@
 .asset-controls, .asset-chart-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:5px 0; }
 .asset-controls > * { min-width:0; max-width:100%; }
 .asset-chart-actions { justify-content:flex-end; }
+.chart-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.asset-workspace .market-quote-card { container-type:inline-size; }
+.asset-workspace .market-quote-card .quote-heading { margin:0; padding:6px 12px; }
+.asset-workspace .quote-heading > div:first-child { display:flex; flex-wrap:wrap; gap:2px 16px; align-items:center; flex:1; }
+.asset-workspace .quote-latest, .asset-workspace .quote-asof { margin:0; }
+.asset-workspace .quote-latest > strong { font-size:21px; }
+.quote-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; padding:6px 12px; }
+.quote-toolbar > div:first-child { min-width:0; max-width:100%; }
+.quote-chart-tools { flex:1 1 auto; min-width:0; }
+.quote-chart-tools:empty { display:none; }
+.quote-chart-tools .asset-chart-actions { padding:0; }
+.quote-chart-tools .chart-overlay { margin-left:auto; margin-right:6px; white-space:nowrap; }
+.asset-workspace .quote-toolbar + .asset-content { padding-top:0; }
+@container (max-width:760px) {
+  .quote-chart-tools { flex-basis:100%; }
+  .quote-chart-tools .chart-overlay { margin-left:0; margin-right:auto; }
+  .asset-workspace .quote-asof { flex-basis:100%; }
+}
+@container (max-width:520px) {
+  .asset-workspace .quote-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  .asset-workspace .quote-heading > div:first-child { display:contents; }
+  .asset-workspace .quote-actions { grid-column:2; grid-row:1; }
+  .asset-workspace .quote-latest,.asset-workspace .quote-asof { grid-column:1/-1; }
+  .asset-workspace .quote-title-row { min-width:0; flex-wrap:wrap; }
+  .quote-toolbar { padding:5px 7px; }
+  .quote-toolbar .tabs.local-tabs > button { padding-inline:6px; }
+  .quote-chart-tools .asset-chart-actions { justify-content:flex-start; }
+  .quote-chart-tools .chart-overlay { width:100%; }
+  .quote-chart-tools .chart-overlay [data-slot=native-select-wrapper] { flex:1; }
+  .quote-chart-tools .chart-overlay select { width:100%; max-width:none; }
+}
 .asset-chart-actions [aria-pressed=true] { color:var(--accent-dark); background:var(--accent-soft); }
 .asset-chart-panel:fullscreen { background:white; padding:12px; overflow:auto; }
 .asset-content details > div { max-height:360px; overflow:auto; }

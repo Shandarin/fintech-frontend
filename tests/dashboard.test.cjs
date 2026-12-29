@@ -61,7 +61,7 @@ test('dashboard preferences: selected IDs and order survive reload, malformed ID
   localStore();
   const starting = storage.readState();
   assert.deepEqual(starting.widgets, dashboard.DEFAULT_DASHBOARD_WIDGETS);
-  assert.deepEqual(starting.widgets.slice(0,3), ['benchmarks','performance','regime-overview']);
+  assert.deepEqual(starting.widgets.slice(0,3), ['benchmarks','realtime-watchlist','monitoring']);
   starting.widgets = ['tools','documents','benchmarks'];
   storage.writeState(starting);
   assert.deepEqual(storage.readState().widgets,['tools','documents','benchmarks']);
@@ -160,4 +160,15 @@ test('group only the unchanged four-market default, preserving custom layouts',(
   assert.deepEqual(read({}).widgets,dashboard.DEFAULT_DASHBOARD_WIDGETS);
   assert.deepEqual(read({dashboardGrid:[{i:'benchmarks',x:0,y:0,w:12,h:7}]}).widgets,widgets);
   assert.deepEqual(read({widgets:widgets.slice(1)}).widgets,widgets.slice(1));
+});
+
+test('upgrade the chart-first default but preserve explicit watchlist removal',()=>{
+  const {board}=require('../.test-build/src/features/dashboard/grid.js');
+  const previous=['benchmarks','performance','regime-overview','realtime-watchlist','monitoring','documents'];
+  for(const widgets of [previous,previous.filter(id=>id!=='realtime-watchlist')]){
+    localStore({[storage.STORAGE_KEY]:JSON.stringify({dashboardVersion:3,widgets,dashboardGrid:board(widgets).cells})});
+    const state=storage.readState();
+    assert.deepEqual(state.widgets,widgets===previous?dashboard.DEFAULT_DASHBOARD_WIDGETS:widgets);
+    if(widgets===previous)assert.equal(state.dashboardGrid[1].i,'realtime-watchlist');
+  }
 });

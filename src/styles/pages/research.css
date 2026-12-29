@@ -59,3 +59,10 @@
   .research-controls-fields > .field:is(:first-child,:nth-child(2)) { grid-column:1/-1; min-width:0; }
   .research-controls-fields > .field [data-slot=native-select-wrapper] { width:100%; }
 }
+
+.feature-toolbar,.feature-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.feature-toolbar details[open] { flex-basis:100%; }
+.feature-toolbar summary { cursor:pointer; font-size:13px; }
+.feature-toolbar input { margin:8px 0; max-width:320px; }
+.feature-summary { padding:8px 12px 0; color:var(--muted); font-size:12px; }
+.feature-summary strong { margin:0 5px; color:var(--ink); font-size:16px; font-variant-numeric:tabular-nums; }

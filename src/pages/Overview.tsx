@@ -4,7 +4,7 @@ import { LoginButton } from '../components/AccountPanel';
 import { board } from '../features/dashboard/grid';
 import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
-import {MonitorWidget,MonitorWidgetActions} from '../state/Monitoring';
+import {MonitorWidget,MonitorWidgetActions,useMonitoring} from '../state/Monitoring';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Field, IconButton, Info, Modal, PageHead, Tabs } from '../components/ui';
 import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
@@ -29,7 +29,7 @@ import { addDashboardWidget, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, remov
 
 import { DEFAULT_BENCHMARKS, benchmarkSpan, closeReturn } from '../features/dashboard/widgets';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
-import { useCatalog } from '../features/market/queries';
+import { useCatalog, useNewsCodes } from '../features/market/queries';
 type Price = { business_date: string; value: string; daily_return: number | null };
 const priceSources = new Map([['intraday', '分时行情'], ['daily_close', '日线收盘'], ['yield_curve', '收益率曲线']]);
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
@@ -46,18 +46,46 @@ function stateTone(name: string): 'bull' | 'bear' | 'neutral' {
   return label === '牛市' ? 'bull' : label === '熊市' ? 'bear' : 'neutral';
 }
 
+const guestStocks = new Map([
+  ['SH600519','贵州茅台'],['SH600036','招商银行'],['SZ300750','宁德时代'],['SZ002594','比亚迪'],
+  ['SH601318','中国平安'],['SZ000333','美的集团'],['SH600900','长江电力'],['SH601398','工商银行'],
+  ['SZ000858','五粮液'],['SH600030','中信证券'],
+]);
+const monitorIds=['沪深300','恒生指数','标普500','COMEX黄金期货','美元兑离岸人民币'];
+
+function GuestStocks(){
+  const {data,error,refetch}=useNewsCodes();
+  if(error)return <Button onClick={()=>void refetch()}>重新加载股票目录</Button>;
+  if(!data)return <p className="board-preview" role="status">正在读取股票目录…</p>;
+  const available=new Set(data);
+  const codes=[...new Set([...guestStocks.keys(),...data].filter(code=>available.has(code) && /^(SH(60[0135]|68[89])|SZ(00[0123]|30[01]))\d{3}$/.test(code)))].slice(0,10);
+  return <div className="guest-stocks">{codes.map(code=>
+    <a key={code} href={'#/data?tab=news&view=stock&code='+code}>
+      <strong>{guestStocks.get(code)??code.slice(2)}</strong><small>{code}</small>
+    </a>)}</div>;
+}
+
+function DashboardMonitor(){
+  const {user}=useApp();
+  const {page,error}=useMonitoring();
+  const personal=user?.permissions.includes('monitoring:read');
+  if(personal && (error || page?.items.length))return <MonitorWidget/>;
+  return <SavedCloses ids={monitorIds}/>;
+}
+
 function SavedCloses({ids}:{ids:string[]}) {
-  const {data:catalog}=useCatalog();
+  const {data:catalog,isError,refetch}=useCatalog();
   const assets=catalog?.filter(a=>ids.includes(a.id))??[];
-  const {data}=useLatestQuotes(assets);
+  const {data,retry}=useLatestQuotes(assets);
+  if(isError)return <Button onClick={()=>void refetch()}>重新加载行情目录</Button>;
   return <div className="guest-market">{ids.map(id=>{
     const q=data?.quotes.get(id);
     return <a key={id} href={'#/data?tab=history&asset='+encodeURIComponent(id)}>
-      <span>{id}</span><time>{q?.business_date}</time>
+      <span>{id}<time>{q?.business_date}</time></span>
       <strong>{q?.value==null?'—':numberZh(q.value)}</strong>
-      <b>{q?.daily_return==null?'—':signedPercent(q.daily_return)}</b>
+      <b className={!q?.daily_return?'':q.daily_return>0?'positive':'negative'}>{q?.daily_return==null?'—':signedPercent(q.daily_return)}</b>
     </a>;
-  })}</div>;
+  })}{!!data?.failures.length && <Button onClick={retry}>重试失败的报价</Button>}</div>;
 }
 
 export default function Overview(): React.ReactElement {
@@ -220,11 +248,11 @@ export default function Overview(): React.ReactElement {
     return Boolean((showLatest && todayByAsset[asset]) || historyByAsset[asset]?.rows.length);
   };
   const cardVisible: Record<DashboardWidgetId, boolean> = {
-    'index-returns':true, monitoring:!!user, benchmarks: true, performance: true,
+    'index-returns':true, monitoring:true, benchmarks: true, performance: true,
     'regime-overview': REGIME_WIDGET_IDS.some(regimeVisible),
     'regime-a-share': regimeVisible('regime-a-share'), 'regime-bond': regimeVisible('regime-bond'),
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
-    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':!!user || !!state.watchlist.length, intraday:true,
+    documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':true, intraday:true,
   };
   const visible = editing ? widgets : widgets.filter(id => cardVisible[id]);
   const defaults=DEFAULT_BENCHMARKS.filter(name=>quotes[name]?.length);
@@ -328,10 +356,10 @@ export default function Overview(): React.ReactElement {
         switch (id) {
           case 'index-returns': return <DashboardWidget key={id} {...frameProps(id)}>{guestList()}</DashboardWidget>;
           case 'monitoring':
-            return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
-          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={<a className="text-link" href="#/watchlist">管理自选</a>}><SavedCloses ids={state.watchlist}/></DashboardWidget>;
-            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && !!state.watchlist.length && <AddWatchlist market={market}/>}>
-              {!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:(market.watch.length>0 || !state.watchlist.length) && <RealtimeWatchlist market={market}/>}
+            return <DashboardWidget key={id} {...frameProps(id)} action={user?.permissions.includes("monitoring:read")?<MonitorWidgetActions/>:<small>默认监控 · 单日涨跌</small>}><DashboardMonitor/></DashboardWidget>;
+          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={<small>默认股票 · 个股新闻</small>}><GuestStocks/>{!!state.watchlist.length && <SavedCloses ids={state.watchlist}/>}</DashboardWidget>;
+            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && !!market.watch.length && <AddWatchlist market={market}/>}>
+              {!state.watchlist.length?<p className="board-preview"><a className="text-link" href="#/watchlist">＋ 添加自选</a></p>:!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:market.watch.length>0 && <RealtimeWatchlist market={market}/>}
               {!!savedCloses.length && <SavedCloses ids={savedCloses}/>}
             </DashboardWidget>;
           case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}>{!user?<LoginButton>登录查看分时行情</LoginButton>:user.permissions.includes("market:read")?<IntradayWidget market={market}/>:<p>当前账号没有分时行情权限</p>}</DashboardWidget>;
@@ -370,7 +398,7 @@ export default function Overview(): React.ReactElement {
             <div className="dashboard-news">{documents.map(doc => <button type="button" key={doc.record_id} className="dashboard-news-row" onClick={() => setSelectedDocument(doc.record_id)}><span className="dashboard-news-title">{doc.title}</span><span className="dashboard-news-meta">{OVERVIEW_DOCUMENT_TYPE_LABELS[doc.metric] || doc.metric}{!!doc.date_known && <time dateTime={doc.business_date}>{doc.business_date}</time>}</span></button>)}</div>
           </DashboardWidget>;
           case 'shortcuts': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-quick-links" aria-label="市场快捷入口">{MARKET_SHORTCUTS.map(link => <a key={link.title} href={link.href}>{link.title}</a>)}</nav></DashboardWidget>;
-          case 'tools': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-tools" aria-label="研究和数据工具"><a href="#/features"><Icon name="activity" size={17}/>市场研究</a><a href="#/regimes"><Icon name="play" size={17}/>历史回放</a><a href="#/quality"><Icon name="database" size={17}/>数据管理</a><a href="#/lineage"><Icon name="branch" size={17}/>数据溯源</a><a href="#/api"><Icon name="code" size={17}/>API 访问</a></nav></DashboardWidget>;
+          case 'tools': return <DashboardWidget key={id} {...frameProps(id)}><nav className="dashboard-tools" aria-label="研究和数据工具"><a href="#/regimes?tab=research"><Icon name="activity" size={17}/>市场研究</a><a href="#/regimes"><Icon name="play" size={17}/>历史回放</a><a href="#/quality"><Icon name="database" size={17}/>数据管理</a><a href="#/lineage"><Icon name="branch" size={17}/>数据溯源</a><a href="#/api"><Icon name="code" size={17}/>API 访问</a></nav></DashboardWidget>;
           default: return null;
         }
   };

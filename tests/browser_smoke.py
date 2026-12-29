@@ -84,7 +84,7 @@ with sync_playwright() as pw:
     run('empty API: no financial placeholders or legacy demo state', empty_overview)
 
     def route_checks():
-        for route, title in [('overview','市场总览'),('data','行情'),('features','市场研究'),('regimes','市场回放'),('quality','数据管理'),('lineage','数据溯源'),('api','API 访问'),('settings','显示设置')]:
+        for route, title in [('overview','市场总览'),('data','行情'),('features','市场回放'),('regimes','市场回放'),('quality','数据管理'),('lineage','数据溯源'),('api','API 访问'),('settings','显示设置')]:
             go(route)
             expect(page.locator('h1')).to_have_text(title)
             assert not page.evaluate('document.documentElement.scrollWidth > innerWidth'), route

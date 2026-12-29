@@ -44,7 +44,7 @@ async function check(name, fn) {try { await fn();results.push({name,result:'PASS
   assert.equal(saved.schema,2);assert(!saved.users && !saved.alerts && !saved.sessionUserId);
  });
  await check('All routes render with empty API results',async()=>{
-  for (const [route,title] of [['data','行情'],['features','市场研究'],['regimes','市场回放'],['quality','数据管理'],['lineage','数据溯源'],['api','API 访问'],['settings','显示设置'],['alerts','监控中心'],['system','服务状态']]) {
+  for (const [route,title] of [['data','行情'],['features','市场回放'],['regimes','市场回放'],['quality','数据管理'],['lineage','数据溯源'],['api','API 访问'],['settings','显示设置'],['alerts','监控中心'],['system','服务状态']]) {
    await go(route);assert.equal(doc.querySelector('h1')?.textContent,title,route);
    assert.equal(doc.querySelectorAll('tbody tr,.highcharts-container,.stat-card,.replay-main-card').length,0,route);
   }

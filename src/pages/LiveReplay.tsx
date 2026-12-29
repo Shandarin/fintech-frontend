@@ -388,23 +388,23 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     </>}
 
     {isResearch && featureRows.length > 0 && featureKeys.length > 0 && <>
-      <div className="research-feature-nav" role="group" aria-label="研究特征">{shortcuts.map(key => <button key={key} type="button" className={key === selectedKey ? 'selected' : ''} aria-pressed={key === selectedKey} onClick={() => setFeatureKey(key)}>{featureTitle(key)}</button>)}</div>
-      {session && selected && <div className="row-actions">
-        <a className="text-link" href={evidenceLink(session,'catalog',selected.business_date)}>特征目录</a>
-        <a className="text-link" href={replayHash('#/regimes',modelId,session.session_id,selected.business_date)}>历史回放</a>
-      </div>}
+      <div className="feature-toolbar"><div className="research-feature-nav" role="group" aria-label="研究特征">{shortcuts.map(key => <button key={key} type="button" className={key === selectedKey ? 'selected' : ''} aria-pressed={key === selectedKey} onClick={() => setFeatureKey(key)}>{featureTitle(key)}</button>)}</div>
       <details>
         <summary>全部特征（{featureKeys.length}）{!shortcuts.includes(selectedKey) && featureTitle(selectedKey)}</summary>
         <Input type="search" aria-label="搜索特征" placeholder="搜索名称或原始字段" value={filter} onChange={e=>setFilter(e.target.value)}/>
         <div className="research-feature-nav">{featureKeys.filter(key=>(key+featureTitle(key)).toLowerCase().includes(filter.trim().toLowerCase())).map(key=>
           <button key={key} type="button" aria-pressed={key===selectedKey} onClick={e=>{setFeatureKey(key);const menu=e.currentTarget.closest('details')!;menu.open=false;menu.querySelector('summary')?.focus();}}>{featureTitle(key)}</button>)}</div>
-      </details>
+      </details></div>
       {featureValues.length > 0 && <>
-        <div className="stats-grid research-stat-grid">
-          <Stat label="最新数值" value={formatFeature(featureValues.at(-1)!)} detail={featureSeries.at(-1)?.business_date}/>
-          {featureValues.length>1 && <Stat label={knownPercent?'区间变化（百分点）':'区间变化'} value={((featureValues.at(-1)!-featureValues[0])*(knownPercent?100:1)).toLocaleString('zh-CN',{maximumFractionDigits:6})}/>}
-        </div>
+        <Card title={featureTitle(selectedKey)} className="research-history-card" action={<div className="row-actions"><div className="research-view-switch" role="group" aria-label="特征展示方式"><button type="button" aria-pressed={view === 'chart'} className={view === 'chart' ? 'selected' : ''} onClick={() => setView('chart')}>走势</button><button type="button" aria-pressed={view === 'table'} className={view === 'table' ? 'selected' : ''} onClick={() => setView('table')}>明细</button></div><Button icon="download" variant="ghost" onClick={() => downloadCsv('市场研究-特征.csv', ['日期', '标的', '特征', '原始数值'], featureSeries.map(row => [row.business_date, model?.asset_id || '', featureTitle(selectedKey), row.features[selectedKey]]))}>导出</Button></div>}>
+          <div className="feature-summary">
+            <span>最新数值 <strong>{formatFeature(featureValues.at(-1)!)}</strong> <time>{featureSeries.at(-1)?.business_date}</time></span>
+            {featureValues.length>1 && <span>区间变化 <strong>{((featureValues.at(-1)!-featureValues[0])*(knownPercent?100:1)).toLocaleString('zh-CN',{maximumFractionDigits:6})}</strong>{knownPercent?' 个百分点':''}</span>}
+          </div>
+          {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><Table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{regimeName(rows.find(state => state.business_date === row.business_date)?.state_name)}</td></tr>)}</tbody></Table></div>}
+        </Card>
         <details><summary>统计与来源</summary>
+          {session && selected && <a className="text-link" href={evidenceLink(session,'catalog',selected.business_date)}>特征目录</a>}
           <p className="muted">{model?.asset_id} · {model?.model_id} · {selectedKey}</p>
           <div className="stats-grid research-stat-grid">
           <Stat label="区间均值" value={formatFeature(featureValues.reduce((sum, value) => sum + value, 0) / featureValues.length)}/>
@@ -412,9 +412,6 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
           <Stat label="区间最低" value={formatFeature(featureValues.reduce((minimum, value) => Math.min(minimum, value)))}/>
         </div>
         </details>
-        <Card title={featureTitle(selectedKey)} className="research-history-card" action={<div className="row-actions"><div className="research-view-switch" role="group" aria-label="特征展示方式"><button type="button" aria-pressed={view === 'chart'} className={view === 'chart' ? 'selected' : ''} onClick={() => setView('chart')}>走势</button><button type="button" aria-pressed={view === 'table'} className={view === 'table' ? 'selected' : ''} onClick={() => setView('table')}>明细</button></div><Button icon="download" variant="ghost" onClick={() => downloadCsv('市场研究-特征.csv', ['日期', '标的', '特征', '原始数值'], featureSeries.map(row => [row.business_date, model?.asset_id || '', featureTitle(selectedKey), row.features[selectedKey]]))}>导出</Button></div>}>
-          {view === 'chart' ? <div className="card-inner"><TimeChart labels={featureSeries.map(row => row.business_date)} series={[{ name: featureTitle(selectedKey), values: featureValues.map(value => knownPercent ? value * 100 : value), color: PRIMARY_SERIES_COLOR }]} height={320} unit={knownPercent ? '%' : ''}/></div> : <div className="table-scroll research-detail-table"><Table className="data-table"><thead><tr><th>交易日</th><th className="numeric">{featureTitle(selectedKey)}</th><th>市场状态</th></tr></thead><tbody>{featureSeries.map(row => <tr key={row.business_date}><td>{row.business_date}</td><td className="numeric">{formatFeature(row.features[selectedKey])}</td><td>{regimeName(rows.find(state => state.business_date === row.business_date)?.state_name)}</td></tr>)}</tbody></Table></div>}
-        </Card>
       </>}
     </>}
 

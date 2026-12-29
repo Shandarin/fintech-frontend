@@ -271,6 +271,7 @@ test('issue groups keep severity and sources separate and retain unknown counts'
 });
 
 test('old alert routes keep event identifiers without adding a second redirect',()=>{
+  assert.equal(nav.researchAlias('#/features?model=m&session=s&date=2026-04-30'),'#/regimes?model=m&session=s&date=2026-04-30&tab=research');
   assert.equal(nav.monitoringAlias('#/alerts'),'#/monitoring?tab=events');
   assert.equal(nav.monitoringAlias('#/alerts?event=abc%2B123&tab=status'),'#/monitoring?event=abc%2B123&tab=status');
   assert.equal(nav.monitoringAlias('#/monitoring?tab=events'),undefined);

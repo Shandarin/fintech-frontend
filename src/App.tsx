@@ -13,7 +13,6 @@ const pages = {
   heatmap: lazy(() => import('./pages/StockHeatmap')),
   watchlist: lazy(() => import('./pages/Watchlist')),
   data: lazy(() => import('./pages/MarketData')),
-  features: lazy(() => import('./pages/Features')),
   regimes: lazy(() => import('./pages/Regimes')),
   quality: lazy(() => import('./pages/Quality')),
   lineage: lazy(() => import('./pages/Lineage')),

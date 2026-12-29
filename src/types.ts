@@ -2,7 +2,7 @@ export type AssetClass = 'equity' | 'bond' | 'commodity' | 'fx';
 export type Role = 'admin' | 'analyst' | 'viewer';
 export type Regime = 'bull' | 'range' | 'bear';
 export type Severity = 'high' | 'medium' | 'low';
-export type Route = 'monitoring' | 'overview' | 'screener' | 'heatmap' | 'watchlist' | 'data' | 'features' | 'regimes' | 'alerts' | 'quality' | 'lineage' | 'system' | 'api' | 'settings';
+export type Route = 'monitoring' | 'overview' | 'screener' | 'heatmap' | 'watchlist' | 'data' | 'regimes' | 'alerts' | 'quality' | 'lineage' | 'system' | 'api' | 'settings';
 export interface PricePoint { date: string; close: number; volume: number; }
 export interface Asset { id: string; name: string; symbol: string; category: AssetClass; currency: string; source: string; prices: PricePoint[]; }
 export interface User { id: string; name: string; email: string; role: Role; allowedClasses: AssetClass[]; active: boolean; }

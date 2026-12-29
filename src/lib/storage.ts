@@ -9,6 +9,7 @@ export const STORAGE_KEY = 'fintech.preferences.v2';
 const LEGACY_KEY = 'regimelab.workspace.v1';
 const DASHBOARD_VERSION = 3;
 const SEPARATE_MARKETS = ['benchmarks','realtime-watchlist','monitoring','performance','regime-a-share','regime-bond','regime-commodity','regime-global','documents'] as const;
+const WATCHLIST_BELOW_CHART = ['benchmarks','performance','regime-overview','realtime-watchlist','monitoring','documents'] as const;
 const V2_DEFAULT = ['monitoring', 'realtime-watchlist', 'intraday', 'benchmarks', 'performance', 'regime', 'documents', 'shortcuts', 'tools'];
 const PREVIOUS_DEFAULT_WIDGETS = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
 function preferenceKey(owner?:string) {
@@ -28,8 +29,9 @@ export function readState(owner?:string): PersistedState {
     // Versions before dashboardVersion did not render their stored demo widget IDs.
     // Ignore them rather than converting retired demo panels into live market panels.
     if (saved.dashboardVersion === DASHBOARD_VERSION) {
-      const oldDefault = !saved.dashboardDock && JSON.stringify(saved.widgets)===JSON.stringify(SEPARATE_MARKETS)
-        && (!saved.dashboardGrid || JSON.stringify(saved.dashboardGrid)===JSON.stringify(board([...SEPARATE_MARKETS]).cells));
+      const oldDefault = !saved.dashboardDock && [SEPARATE_MARKETS,WATCHLIST_BELOW_CHART].some(ids=>
+        JSON.stringify(saved.widgets)===JSON.stringify(ids) &&
+        (!saved.dashboardGrid || JSON.stringify(saved.dashboardGrid)===JSON.stringify(board([...ids]).cells)));
       const current=oldDefault ? board(sanitizeDashboardWidgets(base.widgets)) : board(sanitizeDashboardWidgets(saved.widgets),saved.dashboardGrid,saved.dashboardDock);
       base.widgets=current.ids;
       base.dashboardDock=current.dock;

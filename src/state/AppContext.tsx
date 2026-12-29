@@ -2,7 +2,7 @@ import { account, subscribeIdentity, type Account } from '../services/identity';
 import React, { useSyncExternalStore, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Asset, PersistedState, Route, StreamEvent } from '../types';
 import { initialState } from './defaultState';
-import { monitoringAlias, ROUTES } from '../config/navigation';
+import { monitoringAlias, researchAlias, ROUTES } from '../config/navigation';
 import { readState, writeState } from '../lib/storage';
 
 type Toast = { id: string; message: string; tone: 'success' | 'error' | 'info' };
@@ -19,7 +19,7 @@ interface Store {
 }
 const Context = createContext<Store | null>(null);
 const routeFromHash = (): Route => {
-  const canonical=monitoringAlias(location.hash);
+  const canonical=monitoringAlias(location.hash)??researchAlias(location.hash);
   if(canonical) history.replaceState(history.state,'',canonical);
   const value = location.hash.replace(/^#\/?/, '').split('?')[0];
   return ROUTES.includes(value as Route) ? value as Route : 'overview';

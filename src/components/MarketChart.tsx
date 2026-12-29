@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Menu } from '@base-ui/react/menu';
 import { downloadCsv } from '../lib/files';
 import { regimeName, predictionFrom, regimeProbability } from '../features/replay/model';
@@ -19,7 +20,8 @@ export type ChartEvent = { date: string; title: string; kind: string };
 const noPeers: Peer[] = [];
 const noEvents: ChartEvent[] = [];
 
-export default function MarketChart({ controls, replay, rows, states, label, asset, windowRef, peers = noPeers, events = noEvents, dataOnly = false, exportRange }: {
+export default function MarketChart({ toolbar, controls, replay, rows, states, label, asset, windowRef, peers = noPeers, events = noEvents, dataOnly = false, exportRange }: {
+  toolbar?: HTMLDivElement|null;
   controls?: React.ReactNode;
   replay?:{model_id:string;session_id:string};
   exportRange?:(visible:Quote[])=>void; asset?: string; rows: Quote[]; states: PredictionState[]; label: string;
@@ -145,11 +147,9 @@ export default function MarketChart({ controls, replay, rows, states, label, ass
     downloadCsv((asset||label)+'-图中区间.csv',['日期',label,'日收益率','资产 ID','记录 ID'],
       visible.map(row=>[row.business_date,row.value,row.daily_return,asset??'',row.record_id??'']));
   }
-  return <div className="market-chart-view">
-    {hasPrices && <>
-      {!dataOnly && <div ref={panel} className="asset-chart-panel">
-      <div className="asset-chart-actions">
+  const actions=<div className="asset-chart-actions">
         {controls}
+        <div className="chart-buttons">
         {hasReturns && <Button aria-pressed={showReturns} onClick={()=>setShowReturns(!showReturns)}>日收益率</Button>}
         {!asset && <Button onClick={()=>{if(windowRef)windowRef.current={picked,preset:5};ref.current?.xAxis[0].setExtremes(undefined,undefined);}}>复位</Button>}
         {display && <small>当前显示 {display}</small>}
@@ -160,7 +160,12 @@ export default function MarketChart({ controls, replay, rows, states, label, ass
             <Menu.Item onClick={()=>downloadCsv(asset+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,asset,row.record_id??'']))}>导出全部</Menu.Item>
           </Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>:exportRange && <Button onClick={exportVisible}>导出图中区间</Button>}
         {document.fullscreenEnabled && <Button onClick={()=>expanded?document.exitFullscreen():panel.current?.requestFullscreen()}>{expanded?'退出全屏':'全屏'}</Button>}
-      </div>
+        </div>
+      </div>;
+  return <div className="market-chart-view">
+    {hasPrices && <>
+      {!dataOnly && <div ref={panel} className="asset-chart-panel">
+      {toolbar && !expanded ? createPortal(actions,toolbar) : actions}
       {peers.length>0 && <small>各标的以可视区间首个有效非零报价为基准，显示涨跌幅。日收益率仅对应主标的。</small>}
       <div ref={host} role="img" aria-label={`${label}历史走势，${quotes[0].business_date}至${quotes.at(-1)?.business_date}。完整数值见历史记录。`}/>
       </div>}

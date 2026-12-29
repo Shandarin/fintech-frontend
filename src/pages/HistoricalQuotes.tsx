@@ -215,6 +215,7 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
   const previous = last && rows[rows.indexOf(last)-1];
   const delta = previous && hasValue(previous) && previous.business_date!==last.business_date ? Number(last.value)-Number(previous.value) : null;
   const activeSession = sessions.find(s=>s.session_id===session);
+  const [toolbar,setToolbar]=useState<HTMLDivElement|null>(null);
   const chartTab=tab==='price'||tab==='state';
   const tabs=[{id:'price',label:'行情走势'},...(security?[{id:'finance',label:'财务分析'}]:[]),{id:'state',label:'市场状态'},{id:'news',label:'资讯'},{id:'data',label:'数据'}];
   return <div className="market-detail">
@@ -237,7 +238,10 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
           <Button icon="refresh" busy={loading} onClick={()=>history.refetch()}>刷新</Button>
         </div>
       </div>
-      <Tabs local items={tabs} value={tab} onChange={setTab}/>
+      <div className="quote-toolbar">
+        <Tabs local items={tabs} value={tab} onChange={setTab}/>
+        <div className="quote-chart-tools" ref={setToolbar}/>
+      </div>
       <div role="tabpanel" aria-label={tabs.find(t=>t.id===tab)?.label} className="asset-content">
         {loading && <LoadingStatus message="正在加载行情"/>}
         <RetryNotice message={error} onRetry={()=>history.refetch()}/>
@@ -255,7 +259,7 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
           <RetryNotice message={overlayError} onRetry={()=>setOverlayReload(n=>n+1)}/>
           {tab==='state' && !sessions.length && !overlayError && <a className="text-link" href="#/regimes">查看市场回放</a>}
         </>}
-        {last && (chartTab || tab==='data') && <MarketChart controls={sessions.length>0 && <label className="chart-overlay">叠加状态<NativeSelect aria-label="市场状态" value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>
+        {last && (chartTab || tab==='data') && <MarketChart toolbar={toolbar} controls={sessions.length>0 && <label className="chart-overlay">叠加状态<NativeSelect aria-label="市场状态" value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>
               <option value="">不叠加</option>
               {sessions.map((s,i)=><option key={s.session_id} value={s.session_id}>{s.start_date.slice(2)} 至 {s.end_date.slice(2)}{sessions.some(other=>other!==s && other.start_date===s.start_date && other.end_date===s.end_date)?' · '+(i+1):''}</option>)}
             </NativeSelect></label>} replay={activeSession} asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}

@@ -4,7 +4,7 @@ export type Cell = {i:DashboardWidgetId; x:number; y:number; w:number; h:number}
 export type Board = {ids:DashboardWidgetId[]; cells:Cell[]; dock?:Dock};
 
 const heights:Partial<Record<DashboardWidgetId,number>> = {
-  benchmarks:5, performance:11, intraday:11, documents:10,
+  'regime-overview':13, benchmarks:5, performance:11, intraday:11, documents:10,
   'realtime-watchlist':8, monitoring:8, shortcuts:5, tools:4
 };
 

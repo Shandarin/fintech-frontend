@@ -227,3 +227,12 @@
 @media(max-width:850px) {
   .dashboard-heading:has(+ .dashboard-editor) { top:45px; }
 }
+
+.market-tabs .local-tabs { display:flex; justify-content:space-between; gap:4px; margin:0; padding-inline:10px; }
+.market-tabs .local-tabs button { padding-inline:2px; font-size:12px; }
+.market-state-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; margin-top:6px; }
+.market-state-actions .regime-mode { width:auto; order:0; gap:2px; }
+.market-state-actions .btn { padding-inline:5px; font-size:11px; }
+.market-tabs + .dashboard-state { padding:8px 10px; }
+.market-tabs + .dashboard-state .state-spark { height:42px; margin:6px 0; }
+.market-tabs + .dashboard-state .state-timeline { margin:6px 0; }

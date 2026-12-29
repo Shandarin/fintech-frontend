@@ -6,6 +6,7 @@ export const DASHBOARD_WIDGETS = [
   { id: 'index-returns', title: '指数涨跌', icon: 'chart', span: 'wide' },
   { id: 'benchmarks', title: '指数行情', icon: 'chart', span: 'wide' },
   { id: 'performance', title: '市场表现', icon: 'activity', span: 'wide' },
+  { id: 'regime-overview', title: '市场状态', icon: 'layers', span: 'narrow' },
   { id: 'regime-a-share', title: 'A股 市场状态', icon: 'layers', span: 'narrow' },
   { id: 'regime-bond', title: '债券 市场状态', icon: 'layers', span: 'narrow' },
   { id: 'regime-commodity', title: '商品 市场状态', icon: 'layers', span: 'narrow' },
@@ -16,7 +17,7 @@ export const DASHBOARD_WIDGETS = [
 ] as const;
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'realtime-watchlist', 'monitoring', 'performance', 'regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global', 'documents'];
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetId[] = ['benchmarks', 'performance', 'regime-overview', 'realtime-watchlist', 'monitoring', 'documents'];
 const known = new Set<string>(DASHBOARD_WIDGETS.map(widget => widget.id));
 const REGIME_EXPAND = ['regime-a-share', 'regime-bond', 'regime-commodity', 'regime-global'] as const;
 

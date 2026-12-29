@@ -149,7 +149,7 @@ export default function RegimeHeatmap() {
   return <div className="research-page heat-page">
     <RetryNotice message={errors.length ? errors.join('、') + '读取失败' : ''} onRetry={() => { setOffset(0); reload(n => n + 1); }}/>
     {loading && <LoadingStatus message="正在对齐交易日"/>}
-    {!loading && last && <Card title="比赛回放" action={<div className="heat-toolbar">
+    {!loading && last && <Card title="历史回放" action={<div className="heat-toolbar">
       <div className="regime-mode-options" role="group" aria-label="日期轴">
         <Button variant="ghost" aria-pressed={!calendar} onClick={() => switchMode(false)}>交易日</Button>
         <Button variant="ghost" aria-pressed={calendar} onClick={() => switchMode(true)}>自然日</Button>

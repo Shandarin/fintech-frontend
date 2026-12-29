@@ -113,7 +113,6 @@ export default function Screener() {
         placeholder="例如：中国权益中，单日涨幅至少 2%，收盘价低于 100" />
       <Button type="submit" variant="primary" busy={busy} disabled={!text.trim() || busy || !catalog}>AI 筛选</Button>
     </form>
-    <small className="muted">条件发送至 AI 解析，按各标的最新行情筛选。支持名称、资产类别、收盘价和单日涨跌幅。</small>
     {failure && <p role="alert">{failure} 已保留原筛选结果。</p>}
     <fieldset disabled={busy} style={{minWidth:0,border:0,padding:0,margin:0}} className="screener-body">
     <div className="comparison-tools">

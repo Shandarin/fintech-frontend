@@ -4,7 +4,7 @@ import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
 import {MonitorWidget,MonitorWidgetActions} from '../state/Monitoring';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, IconButton, Info, Modal, PageHead } from '../components/ui';
+import { Button, IconButton, Info, Modal, PageHead, Tabs } from '../components/ui';
 import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { downloadFile } from '../lib/files';
@@ -90,7 +90,9 @@ export default function Overview(): React.ReactElement {
   const [selectedDocument, setSelectedDocument] = useState('');
   const [period, setPeriod] = useState(90);
   const wantQuotes = guestCards || widgets.includes('benchmarks') || widgets.includes('performance');
-  const regimeKey = REGIME_WIDGET_IDS.filter(id => widgets.includes(id as DashboardWidgetId)).join(',');
+  const [selectedMarket,setSelectedMarket]=useState('regime-a-share');
+  const grouped=widgets.includes('regime-overview');
+  const regimeKey = REGIME_WIDGET_IDS.filter(id => grouped || widgets.includes(id as DashboardWidgetId)).join(',');
   const activeRegimeWidgets = useMemo(() => regimeKey ? regimeKey.split(',') : [], [regimeKey]);
   const wantHistory = activeRegimeWidgets.length > 0;
   const wantDocuments = widgets.includes('documents');
@@ -205,6 +207,7 @@ export default function Overview(): React.ReactElement {
   };
   const cardVisible: Record<DashboardWidgetId, boolean> = {
     'index-returns':true, monitoring:!!user, benchmarks: true, performance: chart.series.length > 0,
+    'regime-overview': REGIME_WIDGET_IDS.some(regimeVisible),
     'regime-a-share': regimeVisible('regime-a-share'), 'regime-bond': regimeVisible('regime-bond'),
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
     documents: documents.length > 0, shortcuts: true, tools: true, 'realtime-watchlist':!!user || !!state.watchlist.length, intraday:true,
@@ -229,6 +232,81 @@ export default function Overview(): React.ReactElement {
   const frameProps = (id:DashboardWidgetId) => ({
     id,editing,position:widgets.indexOf(id),count:widgets.length,onRemove:removeWidget,onMove:grid.move
   });
+  const mode=(wantAshareToday || wantBondToday) && <div className="regime-mode" role="group" aria-label="市场状态数据来源">
+        <div className="regime-mode-options">
+          <Button variant="ghost" aria-pressed={!showLatest} onClick={() => setShowLatest(false)}>历史回放</Button>
+          <Button variant="ghost" aria-pressed={showLatest} onClick={() => setShowLatest(true)}>最新行情推断</Button>
+        </div>
+        <Info label="市场状态数据说明">历史回放显示各资产最后一个已回放交易日的模型判断。最新行情推断仅更新 A 股指数与国债收益率，沿用已冻结的指标和语料。商品与全球权益仍显示历史回放。</Info>
+      </div>;
+  const markets=DASHBOARD_WIDGETS.filter(w=>REGIME_WIDGET_IDS.includes(w.id) && regimeVisible(w.id))
+    .map(w=>({id:w.id,label:w.title.replace(' 市场状态','')}));
+  const stateColors = [REGIME_BEAR_COLOR, REGIME_NEUTRAL_COLOR, REGIME_BULL_COLOR];
+  function renderMarket(widget:DashboardWidgetId){
+    const combined=widget==='regime-overview';
+    const id=combined ? (markets.find(m=>m.id===selectedMarket)??markets[0])?.id : widget;
+    if(!id)return null;
+    const assetId = REGIME_WIDGET_ASSETS[id];
+    const card = regimeCard(showLatest ? todayByAsset[assetId] : undefined, historyByAsset[assetId]);
+    if (!card) return null;
+    const { today, latest, modelId, names, history } = card;
+    const failed = id === 'regime-a-share' ? errors.includes('A股当日状态') : id === 'regime-bond' && errors.includes('债券当日状态');
+    const source = today ? priceSources.get(today.price_source ?? '') ?? '最新行情推断'
+      : failed ? '推断不可用 · 历史回放' : '历史回放';
+    const probs = latest.probabilities;
+    const tone = stateTone(latest.state_name);
+    const recent = today ? [] : history?.rows.slice(-REGIME_TIMELINE_DAYS) ?? [];
+    const values = recent.map(r => Number(r.close)).filter(Number.isFinite);
+    const replayQuery = new URLSearchParams({ asset: assetId, model: modelId, date:latest.business_date });
+    if (history) replayQuery.set('session', history.session.session_id);
+    const info=<Info label="市场状态来源">
+      {assetId}，{source}，{latest.business_date}。模型 {modelId}。
+      {today && id === 'regime-a-share' && '同时使用中证500和创业板指。'}
+      {today && id === 'regime-bond' && '同时使用1年、5年及30年期国债收益率。'}
+      {regimeExplanation(history?.model.feature_version)}
+      {latest.risk_watch && `回撤按近 ${latest.risk_watch.window} 日最高收盘价计算，当日警戒线为 ${percent(latest.risk_watch.threshold)}，风险线为 ${percent(latest.risk_watch.limit)}。临界观察仅提示回撤扩大，无法确定后续涨跌。`}
+      {recent.length > 0 && `时间线展示最近 ${recent.length} 个回放交易日。`}
+    </Info>;
+    return <DashboardWidget key={widget} {...frameProps(widget)} action={info}>
+      {combined && <div className="market-tabs"><Tabs local items={markets} value={id} onChange={setSelectedMarket}/></div>}
+      <div className="card-inner dashboard-state">
+        <div className="state-header">
+          <span>{assetId} · <time dateTime={latest.business_date}>{latest.business_date}</time></span>
+          {(!combined || showLatest) && <span className={today ? 'state-live' : 'state-asof'}>{source}</span>}
+        </div>
+        {today && (today.indicator_as_of || today.sentiment_as_of) && <div className="regime-cutoffs">
+          {today.indicator_as_of && <span>指标截至 {today.indicator_as_of}</span>}
+          {today.sentiment_as_of && <span>语料截至 {today.sentiment_as_of}</span>}
+        </div>}
+        <h2 className={`current-state current-state-${tone}`}>{regimeName(latest.state_name)}</h2>
+        {probs.some(isFiniteNumber) && <div className="state-distribution" aria-label="状态概率分布">
+          {probs.every(isFiniteNumber) && <div className="state-distribution-bar state-distribution-bar-3">
+            {probs.map((p, i) => <i key={i} style={{ width: `${p * 100}%`, background: stateColors[i % stateColors.length] }}/>)}
+          </div>}
+          <div className="state-distribution-legend">
+            {probs.map((p, i) => (
+              <div key={i} className={`state-legend-item ${i === latest.state_id ? 'is-max' : ''}`}>
+                <span className="state-dot" style={{ background: stateColors[i % stateColors.length] }}/>
+                <span className="state-name">{regimeName(names?.[i] ?? (i === latest.state_id ? latest.state_name : `状态 ${i}`))}</span>
+                <strong>{isFiniteNumber(p) ? regimeProbability(p) : '—'}</strong>
+              </div>
+            ))}
+          </div>
+        </div>}
+        {values.length > 1 && <div className="state-spark" aria-label={`最近${REGIME_TIMELINE_DAYS}个观测日走势`}><Sparkline values={values} stretch color="var(--muted)" height={42}/></div>}
+        {recent.length > 0 && <div className="state-timeline" aria-label={`近${REGIME_TIMELINE_DAYS}日历史状态变化`}>{recent.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${regimeName(row.state_name)}`} className={`state-tick state-tick-${stateTone(row.state_name)}`}/>)}</div>}
+        {latest.risk_watch && <div className="regime-risk-watch" data-event={latest.risk_watch.event}>
+          <span>{latest.risk_watch.window} 日回撤 {percent(latest.risk_watch.drawdown)}</span>
+          {latest.risk_watch.event && <span>临界观察 · {riskWatchStatus(latest.risk_watch)}</span>}
+        </div>}
+        {latest.warning?.active && <div className="regime-cutoffs">
+          <span>{latest.warning.event ? '涨幅异常观察' : '涨幅仍处高位'} · {latest.warning.window} 日</span>
+          <span>阈值 {latest.warning.score.toFixed(2)} 倍</span>
+        </div>}
+        <div className="market-state-actions">{combined && mode}<a className="text-link" href={`#/regimes?${replayQuery.toString()}`}>查看回放<Icon name="arrow" size={14}/></a></div>
+      </div>
+    </DashboardWidget>;
+  }
   const renderWidget = (id: DashboardWidgetId) => {
         if (!cardVisible[id] || (editing && id==="benchmarks" && !available.length)) return <DashboardWidget key={id} {...frameProps(id)}>
           <p className="board-preview">{loadingDashboard?'正在加载…':'数据可用时显示此卡片'}</p>
@@ -268,68 +346,8 @@ export default function Overview(): React.ReactElement {
           case 'regime-a-share':
           case 'regime-bond':
           case 'regime-commodity':
-          case 'regime-global': {
-            const assetId = REGIME_WIDGET_ASSETS[id];
-            const card = regimeCard(showLatest ? todayByAsset[assetId] : undefined, historyByAsset[assetId]);
-            if (!card) return null;
-            const { today, latest, modelId, names, history } = card;
-            const failed = id === 'regime-a-share' ? errors.includes('A股当日状态') : id === 'regime-bond' && errors.includes('债券当日状态');
-            const source = today ? priceSources.get(today.price_source ?? '') ?? '最新行情推断'
-              : failed ? '推断不可用 · 比赛回放' : '比赛回放';
-            const probs = latest.probabilities;
-            const probability = probs[latest.state_id];
-            const tone = stateTone(latest.state_name);
-            const recent = today ? [] : history?.rows.slice(-REGIME_TIMELINE_DAYS) ?? [];
-            const values = recent.map(r => Number(r.close)).filter(Number.isFinite);
-            const stateColors = [REGIME_BEAR_COLOR, REGIME_NEUTRAL_COLOR, REGIME_BULL_COLOR];
-            const replayQuery = new URLSearchParams({ asset: assetId, model: modelId, date:latest.business_date });
-            if (history) replayQuery.set('session', history.session.session_id);
-            return <DashboardWidget key={id} {...frameProps(id)} action={<Info label="市场状态来源">
-              {assetId}，{source}，{latest.business_date}。模型 {modelId}。
-              {today && id === 'regime-a-share' && '同时使用中证500和创业板指。'}
-              {today && id === 'regime-bond' && '同时使用1年、5年及30年期国债收益率。'}
-              {regimeExplanation(history?.model.feature_version)}
-              {latest.risk_watch && `回撤按近 ${latest.risk_watch.window} 日最高收盘价计算，当日警戒线为 ${percent(latest.risk_watch.threshold)}，风险线为 ${percent(latest.risk_watch.limit)}。临界观察仅提示回撤扩大，无法确定后续涨跌。`}
-              {recent.length > 0 && `时间线展示最近 ${recent.length} 个回放交易日。`}
-            </Info>}>
-              <div className="card-inner dashboard-state">
-                <div className="state-header">
-                  <span>{assetId} · <time dateTime={latest.business_date}>{latest.business_date}</time></span>
-                  <span className={today ? 'state-live' : 'state-asof'}>{source}</span>
-                </div>
-                {today && (today.indicator_as_of || today.sentiment_as_of) && <div className="regime-cutoffs">
-                  {today.indicator_as_of && <span>指标截至 {today.indicator_as_of}</span>}
-                  {today.sentiment_as_of && <span>语料截至 {today.sentiment_as_of}</span>}
-                </div>}
-                <h2 className={`current-state current-state-${tone}`}>{regimeName(latest.state_name)} {isFiniteNumber(probability) && <small>{regimeProbability(probability)}</small>}</h2>
-                {probs.some(isFiniteNumber) && <div className="state-distribution" aria-label="状态概率分布">
-                  {probs.every(isFiniteNumber) && <div className="state-distribution-bar state-distribution-bar-3">
-                    {probs.map((p, i) => <i key={i} style={{ width: `${p * 100}%`, background: stateColors[i % stateColors.length] }}/>)}
-                  </div>}
-                  <div className="state-distribution-legend">
-                    {probs.map((p, i) => (
-                      <div key={i} className={`state-legend-item ${i === latest.state_id ? 'is-max' : ''}`}>
-                        <span className="state-dot" style={{ background: stateColors[i % stateColors.length] }}/>
-                        <span className="state-name">{regimeName(names?.[i] ?? (i === latest.state_id ? latest.state_name : `状态 ${i}`))}</span>
-                        <strong>{isFiniteNumber(p) ? regimeProbability(p) : '—'}</strong>
-                      </div>
-                    ))}
-                  </div>
-                </div>}
-                {values.length > 1 && <div className="state-spark" aria-label={`最近${REGIME_TIMELINE_DAYS}个观测日走势`}><Sparkline values={values} positive={tone === 'bull'} height={48}/></div>}
-                {recent.length > 0 && <div className="state-timeline" aria-label={`近${REGIME_TIMELINE_DAYS}日历史状态变化`}>{recent.map((row, index) => <span key={`${row.business_date}-${index}`} title={`${row.business_date} · ${regimeName(row.state_name)}`} className={`state-tick state-tick-${stateTone(row.state_name)}`}/>)}</div>}
-                {latest.risk_watch && <div className="regime-risk-watch" data-event={latest.risk_watch.event}>
-                  <span>{latest.risk_watch.window} 日回撤 {percent(latest.risk_watch.drawdown)}</span>
-                  <span>临界观察 · {riskWatchStatus(latest.risk_watch)}</span>
-                </div>}
-                {latest.warning?.active && <div className="regime-cutoffs">
-                  <span>{latest.warning.event ? '涨幅异常观察' : '涨幅仍处高位'} · {latest.warning.window} 日</span>
-                  <span>阈值 {latest.warning.score.toFixed(2)} 倍</span>
-                </div>}
-                <a className="text-link" href={`#/regimes?${replayQuery.toString()}`}>查看回放<Icon name="arrow" size={16}/></a>
-              </div>
-            </DashboardWidget>;
-          }
+          case 'regime-global':
+          case 'regime-overview': return renderMarket(id);
           case 'documents': return <DashboardWidget key={id} {...frameProps(id)} action={<a className="dashboard-inline-link" href="#/data?tab=news">全部资讯<Icon name="arrow" size={14}/></a>}>
             <div className="dashboard-news">{documents.map(doc => <button type="button" key={doc.record_id} className="dashboard-news-row" onClick={() => setSelectedDocument(doc.record_id)}><span className="dashboard-news-title">{doc.title}</span><span className="dashboard-news-meta">{OVERVIEW_DOCUMENT_TYPE_LABELS[doc.metric] || doc.metric}{!!doc.date_known && <time dateTime={doc.business_date}>{doc.business_date}</time>}</span></button>)}</div>
           </DashboardWidget>;
@@ -341,13 +359,7 @@ export default function Overview(): React.ReactElement {
   return <>
     <div className="overview-heading dashboard-heading">
       <PageHead title="市场总览"/>
-      {(wantAshareToday || wantBondToday) && <div className="regime-mode" role="group" aria-label="市场状态数据来源">
-        <div className="regime-mode-options">
-          <Button variant="ghost" aria-pressed={!showLatest} onClick={() => setShowLatest(false)}>比赛回放</Button>
-          <Button variant="ghost" aria-pressed={showLatest} onClick={() => setShowLatest(true)}>最新行情推断</Button>
-        </div>
-        <Info label="市场状态数据说明">比赛回放显示各资产最后一个已回放交易日的模型判断。最新行情推断仅更新 A 股指数与国债收益率，沿用已冻结的指标和语料。商品与全球权益仍显示比赛回放。</Info>
-      </div>}
+      {(!grouped || !cardVisible['regime-overview']) && mode}
       <div className="head-actions">
         {!editing && <a className="text-link" href="#/regimes?tab=states">状态热力图</a>}
         {!editing && hasData && <Button icon="download" busy={exporting} disabled={loadingDashboard || exporting} onClick={exportReport}>导出快照</Button>}

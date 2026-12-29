@@ -5,11 +5,11 @@ import { CHART_COLORS } from '../styles/palette';
 export { CHART_COLORS } from '../styles/palette';
 import { Empty } from './ui';
 
-export function Sparkline({ values, positive = true, color, height = 35 }: { values: number[]; positive?: boolean; color?: string; height?: number }) {
+export function Sparkline({ values, positive = true, color, height = 35, stretch }: { stretch?:boolean; values: number[]; positive?: boolean; color?: string; height?: number }) {
   const min = Math.min(...values), max = Math.max(...values);
   const points = values.map((v, i) => `${i / Math.max(1, values.length - 1) * 100},${height - 3 - (v - min) / (max - min || 1) * (height - 6)}`).join(' ');
-  return <svg className="sparkline" viewBox={`0 0 100 ${height}`} height={height} aria-hidden="true">
-    <polyline points={points} stroke={color || (positive ? 'var(--positive)' : 'var(--negative)')} fill="none" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round"/>
+  return <svg preserveAspectRatio={stretch?"none":undefined} className="sparkline" viewBox={`0 0 100 ${height}`} height={height} aria-hidden="true">
+    <polyline vectorEffect={stretch?"non-scaling-stroke":undefined} points={points} stroke={color || (positive ? 'var(--positive)' : 'var(--negative)')} fill="none" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round"/>
   </svg>;
 }
 

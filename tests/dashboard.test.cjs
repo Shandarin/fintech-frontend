@@ -48,7 +48,7 @@ test('dashboard preferences: upgrade the stored old default once', () => {
   localStore({ [storage.STORAGE_KEY]: JSON.stringify({dashboardVersion:1,widgets:oldDefault}) });
   const state = storage.readState();
   assert.deepEqual(state.widgets,dashboard.DEFAULT_DASHBOARD_WIDGETS);
-  assert.deepEqual(state.widgets.filter(id=>id.startsWith('regime-')), ['regime-a-share','regime-bond','regime-commodity','regime-global']);
+  assert.deepEqual(state.widgets.filter(id=>id.startsWith('regime-')), ['regime-overview']);
 
   state.widgets = oldDefault;
   state.watchlist = ['asset-1'];
@@ -61,7 +61,7 @@ test('dashboard preferences: selected IDs and order survive reload, malformed ID
   localStore();
   const starting = storage.readState();
   assert.deepEqual(starting.widgets, dashboard.DEFAULT_DASHBOARD_WIDGETS);
-  assert.deepEqual(starting.widgets.slice(0,3), ['benchmarks','realtime-watchlist','monitoring']);
+  assert.deepEqual(starting.widgets.slice(0,3), ['benchmarks','performance','regime-overview']);
   starting.widgets = ['tools','documents','benchmarks'];
   storage.writeState(starting);
   assert.deepEqual(storage.readState().widgets,['tools','documents','benchmarks']);
@@ -149,4 +149,15 @@ test('private watchlists and groups never fall back to another user or visitor',
   assert.deepEqual(storage.readState('alice').watchGroups,member.watchGroups);
   assert.deepEqual(storage.readState('bob').watchlist,[]);
   assert.deepEqual(storage.readState().watchlist,['visitor']);
+});
+
+test('group only the unchanged four-market default, preserving custom layouts',()=>{
+  const widgets=['benchmarks','realtime-watchlist','monitoring','performance','regime-a-share','regime-bond','regime-commodity','regime-global','documents'];
+  const read=opts=>{
+    localStore({[storage.STORAGE_KEY]:JSON.stringify({dashboardVersion:3,widgets,...opts})});
+    return storage.readState();
+  };
+  assert.deepEqual(read({}).widgets,dashboard.DEFAULT_DASHBOARD_WIDGETS);
+  assert.deepEqual(read({dashboardGrid:[{i:'benchmarks',x:0,y:0,w:12,h:7}]}).widgets,widgets);
+  assert.deepEqual(read({widgets:widgets.slice(1)}).widgets,widgets.slice(1));
 });

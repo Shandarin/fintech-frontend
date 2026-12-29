@@ -10,7 +10,7 @@ import { numberZh, signedPercent } from '../lib/format';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { AssetNews, type AssetStory } from '../features/documents/Documents';
 import { hasQuoteValue } from '../features/market/quotes';
-import { Button, Card, Field, IconButton, Modal, Tabs } from '../components/ui';
+import { Button, Card, IconButton, Modal, Tabs } from '../components/ui';
 import { Icon } from '../components/Icon';
 import MarketChart, { type Quote, type ChartWindow, type Peer } from '../components/MarketChart';
 import { pages } from '../services/pagedApi';
@@ -253,15 +253,12 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
           {!peerLoading && !peerError && ids.length>peers.length && <p role="status">缺少可用报价：{ids.filter(name=>!peers.some(p=>p.name===name)).join('、')}</p>}
           <RetryNotice message={peerError} onRetry={comparison.retry}/>
           <RetryNotice message={overlayError} onRetry={()=>setOverlayReload(n=>n+1)}/>
-          {sessions.length>0 && <div className="asset-controls">
-            <Field label="市场状态"><NativeSelect value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>
-              <option value="">不叠加</option>
-              {sessions.map((s,i)=><option key={s.session_id} value={s.session_id}>{s.start_date.slice(2)} 至 {s.end_date.slice(2)}{sessions.some(other=>other!==s && other.start_date===s.start_date && other.end_date===s.end_date)?' · '+(i+1):''}</option>)}
-            </NativeSelect></Field>
-          </div>}
           {tab==='state' && !sessions.length && !overlayError && <a className="text-link" href="#/regimes">查看市场回放</a>}
         </>}
-        {last && (chartTab || tab==='data') && <MarketChart replay={activeSession} asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}
+        {last && (chartTab || tab==='data') && <MarketChart controls={sessions.length>0 && <label className="chart-overlay">叠加状态<NativeSelect aria-label="市场状态" value={session} onChange={event=>{setStates([]);setSession(event.target.value);}}>
+              <option value="">不叠加</option>
+              {sessions.map((s,i)=><option key={s.session_id} value={s.session_id}>{s.start_date.slice(2)} 至 {s.end_date.slice(2)}{sessions.some(other=>other!==s && other.start_date===s.start_date && other.end_date===s.end_date)?' · '+(i+1):''}</option>)}
+            </NativeSelect></label>} replay={activeSession} asset={id} rows={rows} label={label} states={states} windowRef={windowRef} peers={peers} events={events} dataOnly={tab==='data'}/>}
         {activeSession && (chartTab || tab==='data') && <details className="chart-data-details" open={stateDetails} onToggle={e=>setStateDetails(e.currentTarget.open)}>
           <summary>市场状态与模型详情</summary>
           <p>模型 ID {activeSession.model_id} · 回放 ID {session} {activeSession.version && ' · 模型版本 '+activeSession.version}</p>

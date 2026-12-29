@@ -19,7 +19,8 @@ export type ChartEvent = { date: string; title: string; kind: string };
 const noPeers: Peer[] = [];
 const noEvents: ChartEvent[] = [];
 
-export default function MarketChart({ replay, rows, states, label, asset, windowRef, peers = noPeers, events = noEvents, dataOnly = false, exportRange }: {
+export default function MarketChart({ controls, replay, rows, states, label, asset, windowRef, peers = noPeers, events = noEvents, dataOnly = false, exportRange }: {
+  controls?: React.ReactNode;
   replay?:{model_id:string;session_id:string};
   exportRange?:(visible:Quote[])=>void; asset?: string; rows: Quote[]; states: PredictionState[]; label: string;
   windowRef?: React.MutableRefObject<ChartWindow>; peers?: Peer[]; events?: ChartEvent[]; dataOnly?: boolean;
@@ -148,11 +149,13 @@ export default function MarketChart({ replay, rows, states, label, asset, window
     {hasPrices && <>
       {!dataOnly && <div ref={panel} className="asset-chart-panel">
       <div className="asset-chart-actions">
-        {hasReturns && <Button aria-pressed={showReturns} onClick={()=>setShowReturns(!showReturns)}>指标 · 日收益率</Button>}
-        <Button onClick={()=>{if(windowRef)windowRef.current={picked,preset:5};ref.current?.xAxis[0].setExtremes(undefined,undefined);}}>复位</Button>
+        {controls}
+        {hasReturns && <Button aria-pressed={showReturns} onClick={()=>setShowReturns(!showReturns)}>日收益率</Button>}
+        {!asset && <Button onClick={()=>{if(windowRef)windowRef.current={picked,preset:5};ref.current?.xAxis[0].setExtremes(undefined,undefined);}}>复位</Button>}
         {display && <small>当前显示 {display}</small>}
-        {asset ? <Menu.Root><Menu.Trigger className="btn">导出 ▾</Menu.Trigger>
+        {asset ? <Menu.Root><Menu.Trigger className="btn" aria-label="更多图表操作">更多 ▾</Menu.Trigger>
           <Menu.Portal container={expanded?panel.current:undefined}><Menu.Positioner className="workbench-menu-positioner"><Menu.Popup className="filing-actions">
+            <Menu.Item onClick={()=>{if(windowRef)windowRef.current={picked,preset:5};ref.current?.xAxis[0].setExtremes(undefined,undefined);}}>复位</Menu.Item>
             <Menu.Item onClick={exportVisible}>导出图中区间</Menu.Item>
             <Menu.Item onClick={()=>downloadCsv(asset+'-历史行情.csv',['日期',label,'日收益率','资产 ID','记录 ID'],rows.map(row=>[row.business_date,row.value,row.daily_return,asset,row.record_id??'']))}>导出全部</Menu.Item>
           </Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>:exportRange && <Button onClick={exportVisible}>导出图中区间</Button>}

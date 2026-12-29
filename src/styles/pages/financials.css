@@ -66,7 +66,7 @@
 .filings-source > svg { flex: none; color: var(--muted); }
 .filings-selected-title a { overflow-wrap: anywhere; font-size: 12.5px; }
 .filing-identity { flex: 1 1 240px; overflow-wrap: anywhere; }
-.filing-identity h2 { font-size: 20px; font-weight: 600; margin: 0 0 3px; }
+.filing-identity h2 { font-size: 16px; font-weight: 600; margin: 0 0 3px; }
 .filing-identity .filings-meta, .filings-selected-title a { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .filing-more, .filing-actions { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
 .filing-more, .filing-actions [role=menuitem] { padding: 6px 10px; cursor: pointer; }
@@ -240,8 +240,9 @@
   .financials-analysis .tabs.local-tabs > button { padding-inline:6px; font-size:12px; }
 }
 
-.filings-summary.analyzing { display:flex; gap:10px; align-items:center; justify-content:space-between; }
-.filings-summary.analyzing + .filings-filters { display:none; }
+.filings-filters[hidden] { display:none; }
+.filings-view-tabs { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.filings-view-tabs > .btn { white-space:nowrap; }
 .financials-analysis [tabindex="-1"] { scroll-margin-top:56px; }
 
 .financials-period-controls select.filing-unit { width:68px; }

@@ -1,10 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
+import { Menu } from '@base-ui/react/menu';
 import { LoginButton } from '../components/AccountPanel';
 import { board } from '../features/dashboard/grid';
 import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
 import {MonitorWidget,MonitorWidgetActions} from '../state/Monitoring';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, IconButton, Info, Modal, PageHead, Tabs } from '../components/ui';
+import { Button, Field, IconButton, Info, Modal, PageHead, Tabs } from '../components/ui';
 import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { downloadFile } from '../lib/files';
@@ -88,7 +90,17 @@ export default function Overview(): React.ReactElement {
   const [loadingLatest, setLoadingLatest] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedDocument, setSelectedDocument] = useState('');
-  const [period, setPeriod] = useState(90);
+  const [period,setPeriod]=useState<number | {from:string;to:string}>(90);
+  const [rangeOpen,setRangeOpen]=useState(false);
+  const custom=typeof period==='number'?null:period;
+  const historyRange=useQuery({
+    queryKey:['market','performance',custom],
+    enabled:performanceEnabled && !!custom,
+    queryFn:async ({signal})=>Object.fromEntries(await Promise.all(DEFAULT_BENCHMARKS.map(async name=>{
+      const rows=await pages<Price>('market-api/v1/market/daily-return',signal,{asset_id:name,dataset:'main',...custom});
+      return [name,normaliseQuoteRows(rows.filter(validPrice)) as Price[]] as const;
+    }))),
+  });
   const wantQuotes = guestCards || widgets.includes('benchmarks') || widgets.includes('performance');
   const [selectedMarket,setSelectedMarket]=useState('regime-a-share');
   const grouped=widgets.includes('regime-overview');
@@ -165,15 +177,17 @@ export default function Overview(): React.ReactElement {
 
   const available = benchmarks.filter(name => quotes[name]?.length);
   const chart = useMemo(() => {
-    const comparable = DEFAULT_BENCHMARKS.filter(name => quotes[name]?.length).map((name, index) => ({ name, color: CHART_COLORS[index % CHART_COLORS.length], byDay: new Map(quotes[name].map(row => [row.business_date, Number(row.value)])) }));
+    const prices=custom ? historyRange.data??{} : quotes;
+    const comparable = DEFAULT_BENCHMARKS.filter(name => prices[name]?.length).map((name, index) => ({ name, color: CHART_COLORS[index % CHART_COLORS.length], byDay: new Map(prices[name].map(row => [row.business_date, Number(row.value)])) }));
     const allDays = comparable.length ? [...comparable[0].byDay.keys()].filter(day => comparable.every(series => series.byDay.has(day))).sort() : [];
     const end = allDays.at(-1);
     const start = end ? new Date(end + 'T00:00:00Z') : undefined;
-    start?.setUTCDate(start.getUTCDate() - period);
-    const days = start ? allDays.filter(day => day >= start.toISOString().slice(0, 10)) : [];
-    const series = days.length ? comparable.filter(series => series.byDay.get(days[0]) !== 0).map(series => ({ name: series.name, color: series.color, values: days.map(day => (series.byDay.get(day)! / series.byDay.get(days[0])! - 1) * 100) })) : [];
+    if(start && typeof period==='number')start.setUTCDate(start.getUTCDate()-period);
+    const from=custom?.from??start?.toISOString().slice(0,10);
+    const days=from ? allDays.filter(day=>day>=from && (!custom || day<=custom.to)) : [];
+    const series = days.length>1 ? comparable.filter(series => series.byDay.get(days[0]) !== 0).map(series => ({ name: series.name, color: series.color, values: days.map(day => (series.byDay.get(day)! / series.byDay.get(days[0])! - 1) * 100) })) : [];
     return { days, series };
-  }, [quotes, period]);
+  }, [quotes, period, custom, historyRange.data]);
   const hasHistoryData = Object.keys(historyByAsset).length > 0;
   const hasTodayData = showLatest && Object.keys(todayByAsset).length > 0;
   const todayErrors = showLatest ? liveErrors : [];
@@ -206,7 +220,7 @@ export default function Overview(): React.ReactElement {
     return Boolean((showLatest && todayByAsset[asset]) || historyByAsset[asset]?.rows.length);
   };
   const cardVisible: Record<DashboardWidgetId, boolean> = {
-    'index-returns':true, monitoring:!!user, benchmarks: true, performance: chart.series.length > 0,
+    'index-returns':true, monitoring:!!user, benchmarks: true, performance: true,
     'regime-overview': REGIME_WIDGET_IDS.some(regimeVisible),
     'regime-a-share': regimeVisible('regime-a-share'), 'regime-bond': regimeVisible('regime-bond'),
     'regime-commodity': regimeVisible('regime-commodity'), 'regime-global': regimeVisible('regime-global'),
@@ -340,8 +354,12 @@ export default function Overview(): React.ReactElement {
               </a>;
             })}</div>
           </DashboardWidget>;
-          case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}</div>}>
-            <div className="card-inner"><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><ChartHeight.Consumer>{height=><TimeChart labels={chart.days} series={chart.series} height={height}/>}</ChartHeight.Consumer></div>
+          case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}<button type="button" aria-pressed={!!custom} className={custom?'active':''} onClick={()=>setRangeOpen(true)}>自选区间</button></div>}>
+            <div className="card-inner">
+              {custom && <small>{custom.from} 至 {custom.to}</small>}
+              {custom && historyRange.isError ? <p role="alert">区间行情读取失败 <Button onClick={()=>void historyRange.refetch()}>重试</Button></p>
+                : !chart.series.length ? <p className="board-preview" role="status">{(custom?historyRange.isPending:loading)?'正在读取行情…':'区间内共同交易日不足，请调整区间'}</p>
+                : <><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><ChartHeight.Consumer>{height=><TimeChart labels={chart.days} series={chart.series} height={custom?Math.max(100,height-20):height}/>}</ChartHeight.Consumer></>}</div>
           </DashboardWidget>;
           case 'regime-a-share':
           case 'regime-bond':
@@ -361,14 +379,21 @@ export default function Overview(): React.ReactElement {
       <PageHead title="市场总览"/>
       {(!grouped || !cardVisible['regime-overview']) && mode}
       <div className="head-actions">
-        {!editing && <a className="text-link" href="#/regimes?tab=states">状态热力图</a>}
-        {!editing && hasData && <Button icon="download" busy={exporting} disabled={loadingDashboard || exporting} onClick={exportReport}>导出快照</Button>}
-        <IconButton icon="plus" label="添加卡片" onClick={()=>grid.setPicker(true)}/>
         {editing ? <>
+          <IconButton icon="plus" label="添加卡片" onClick={()=>grid.setPicker(true)}/>
           <Button disabled={!grid.canUndo} onClick={grid.undo}>撤销</Button>
           <Button onClick={grid.cancel}>取消</Button>
           <Button variant="primary" icon="check" onClick={grid.finish}>完成</Button>
-        </> : <Button icon="edit" onClick={()=>{setBeforeAdd(undefined);grid.start();}}>自定义</Button>}
+        </> : <Menu.Root modal={false}>
+          <Menu.Trigger className="icon-btn" aria-label="更多操作" title="更多操作"><Icon name="more"/></Menu.Trigger>
+          <Menu.Portal><Menu.Positioner className="workbench-menu-positioner" align="end" sideOffset={4}>
+            <Menu.Popup className="filing-actions dashboard-menu">
+              <Menu.Item disabled={!hasData || loadingDashboard || exporting} onClick={exportReport}><Icon name="download" size={16}/>{exporting?'导出中…':'导出快照'}</Menu.Item>
+              <Menu.Item onClick={()=>grid.setPicker(true)}><Icon name="plus" size={16}/>添加卡片</Menu.Item>
+              <Menu.Item onClick={()=>{setBeforeAdd(undefined);grid.start();}}><Icon name="edit" size={16}/>自定义</Menu.Item>
+            </Menu.Popup>
+          </Menu.Positioner></Menu.Portal>
+        </Menu.Root>}
       </div>
     </div>
     {beforeAdd && !editing && <div className="comparison-tools" role="status">卡片已添加并保存<Button onClick={()=>{grid.save(beforeAdd);setBeforeAdd(undefined);}}>撤销</Button><Button variant="ghost" onClick={()=>setBeforeAdd(undefined)}>关闭</Button></div>}
@@ -389,6 +414,20 @@ export default function Overview(): React.ReactElement {
       {grid.desktop && visible.length ? <React.Suspense fallback={<div role="status">正在加载看板…</div>}><DockBoard key={String(editing)+visible.join(',')} board={grid.current} visible={visible} editing={editing} change={grid.change} render={renderWidget}/></React.Suspense> : visible.map(renderWidget)}
     </div>
     {!loadingDashboard && visible.length === 0 && <div className="dashboard-empty"><Icon name="grid" size={22}/><strong>{widgets.length ? '当前没有可展示的数据' : '看板尚未添加卡片'}</strong><button type="button" onClick={()=>grid.setPicker(true)}>管理卡片<Icon name="arrow" size={14}/></button></div>}
+    {rangeOpen && <Modal title="自选区间" onClose={()=>setRangeOpen(false)} footer={<>
+      <Button onClick={()=>setRangeOpen(false)}>取消</Button><Button variant="primary" type="submit" form="performance-dates">应用</Button>
+    </>}>
+      <form id="performance-dates" onSubmit={e=>{
+        e.preventDefault();
+        const data=new FormData(e.currentTarget);
+        const from=String(data.get('from')),to=String(data.get('to'));
+        if(from>=to){notify('结束日期须晚于开始日期','error');return;}
+        setPeriod({from,to});setRangeOpen(false);
+      }}>
+        <Field label="开始日期"><Input name="from" required type="date" defaultValue={custom?.from??chart.days[0]}/></Field>
+        <Field label="结束日期"><Input name="to" required type="date" defaultValue={custom?.to??chart.days.at(-1)}/></Field>
+      </form>
+    </Modal>}
     {benchmarkEditor && <Modal title="编辑指数行情" onClose={() => setBenchmarkEditor(false)} footer={<Button variant="primary" onClick={() => setBenchmarkEditor(false)}>完成</Button>}>
       <Input aria-label="搜索指数" placeholder="搜索名称" value={query} onChange={event => setQuery(event.target.value)}/>
       {catalogLoading && <p role="status">正在加载…</p>}

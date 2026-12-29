@@ -236,3 +236,5 @@
 .market-tabs + .dashboard-state { padding:8px 10px; }
 .market-tabs + .dashboard-state .state-spark { height:42px; margin:6px 0; }
 .market-tabs + .dashboard-state .state-timeline { margin:6px 0; }
+.dashboard-menu [role=menuitem] { display:flex; align-items:center; gap:8px; min-width:124px; min-height:34px; }
+.dashboard-menu [data-disabled] { opacity:.5; cursor:default; }

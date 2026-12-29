@@ -111,11 +111,11 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
   const [view, setView] = useState<View>('archive');
   const [editing,setEditing]=useState(false);
   const filters=<>
-    {query && !editing && <div className={'filings-summary'+(view==='analysis'?' analyzing':'')}>
+    {query && !editing && view==='archive' && <div className="filings-summary">
       <strong>{marketNames[query.market]} · {query.symbol} · {query.start}{query.start!==query.end && '–'+query.end} 年</strong>
       <Button onClick={()=>setEditing(true)}>更换</Button>
     </div>}
-    <div className="filings-filters">
+    <div className="filings-filters" hidden={view==='analysis' && !editing}>
     <form className="filings-search" onSubmit={event => {
       event.preventDefault();
       const code = symbol.trim().toUpperCase();
@@ -145,11 +145,11 @@ export function FinancialReports({security, onFilings}: LinkedReports) {
     </div>
   </>;
   return <div className="financials">
-    {query ? <FilingWorkspace filters={filters} onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/> : filters}
+    {query ? <FilingWorkspace changeQuery={editing?undefined:()=>setEditing(true)} filters={filters} onFilings={onFilings} key={query.market + query.symbol} query={query} view={view} setView={setView}/> : filters}
   </div>;
 }
 
-function FilingWorkspace({ filters, query, view, setView, onFilings }: LinkedReports & { filters:React.ReactNode; query: Query; view: View; setView: (next: View) => void }) {
+function FilingWorkspace({ changeQuery, filters, query, view, setView, onFilings }: LinkedReports & { changeQuery?:()=>void; filters:React.ReactNode; query: Query; view: View; setView: (next: View) => void }) {
   const [selected, setSelected] = useState<Filing[]>([]);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
   const viewTabs = React.useRef<HTMLDivElement>(null);
@@ -174,7 +174,9 @@ function FilingWorkspace({ filters, query, view, setView, onFilings }: LinkedRep
   }
   return <>
     {selected.length > 0 && <div ref={viewTabs} className="filings-view-tabs"><Tabs value={view} onChange={next => setView(next as View)}
-      items={[{ id: 'archive', label: '披露原件' }, { id: 'analysis', label: '财务分析', count: selected.length }]}/></div>}
+      items={[{ id: 'archive', label: '披露原件' }, { id: 'analysis', label: '财务分析', count: selected.length }]}/>
+      {view==='analysis' && changeQuery && <Button variant="ghost" onClick={changeQuery}>更换证券</Button>}
+    </div>}
     {filters}
     <div hidden={view !== 'archive'}>
       <FilingList onFilings={onFilings} key={query.start+"-"+query.end} query={query} selected={selected} analyze={analyze}/>

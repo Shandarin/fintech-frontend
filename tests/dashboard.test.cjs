@@ -172,3 +172,14 @@ test('upgrade the chart-first default but preserve explicit watchlist removal',(
     if(widgets===previous)assert.equal(state.dashboardGrid[1].i,'realtime-watchlist');
   }
 });
+
+test('guest stocks initialize once and never become a personal watchlist',()=>{
+  localStore({[storage.STORAGE_KEY]:JSON.stringify({watchlist:[]})});
+  const guest=storage.readState();
+  assert.equal(guest.watchlist.length,10);
+  assert.ok(guest.watchlist.every(id=>id.startsWith('EQUITY:')));
+  assert.deepEqual(storage.readState('alice').watchlist,[]);
+  guest.watchlist=[];
+  storage.writeState(guest);
+  assert.deepEqual(storage.readState().watchlist,[]);
+});

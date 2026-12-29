@@ -60,7 +60,7 @@ export async function protectedRequest(path: string, options: RequestInit) {
   }
   const headers = new Headers(options.headers);
   if (owner) headers.set('Authorization', 'Bearer ' + owner.token);
-  const endpoint = owner ? path : path.replace(/^\/api\//, '/market-api/');
+  const endpoint = owner || path.startsWith('/api/v1/market/realtime/') ? path : path.replace(/^\/api\//, '/market-api/');
   const response = await fetch(endpoint, { ...options, headers, redirect: 'error', cache: 'no-store', credentials: 'omit' });
   if (owner && response.status === 401 && session === owner) logout();
   return response;

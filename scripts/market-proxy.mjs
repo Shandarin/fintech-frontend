@@ -18,7 +18,8 @@ export function readMarketToken(env) {
 export function marketAccessPlugin(token) {
   const setup=server=>{server.middlewares.use((req,res,next)=>{
     if(!needsToken(req.url?.replace(/^\/market-api\//,'/api/')))return next();
-    if(!localMarketRequest(req) || (!token && !req.headers.authorization)){res.statusCode=token?403:503;res.setHeader('Content-Type','application/json');res.end(JSON.stringify({code:token?'LOCAL_ONLY':'MARKET_PROXY_NOT_CONFIGURED'}));return;}
+    const realtime=req.url?.replace(/^\/market-api\//,'/api/').startsWith('/api/v1/market/realtime/');
+    if(!localMarketRequest(req) || (!realtime && !token && !req.headers.authorization)){res.statusCode=token?403:503;res.setHeader('Content-Type','application/json');res.end(JSON.stringify({code:token?'LOCAL_ONLY':'MARKET_PROXY_NOT_CONFIGURED'}));return;}
     next();
   });};
   return {name:'local-market-access',configureServer:setup,configurePreviewServer:setup};
@@ -32,6 +33,7 @@ export function authorizeMarketProxy(proxy,token) {
     if(needsToken(req.url)){
       if(!localMarketRequest(req)){out.destroy();return;}
       if(req.headers.authorization)return;
+      if(!token && req.url.startsWith('/api/v1/market/realtime/'))return;
       if(!token){out.destroy();return;}
       out.setHeader('Authorization','Bearer '+token);
     }

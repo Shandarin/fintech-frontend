@@ -71,3 +71,9 @@ export function closeReturn(rows: readonly {value: string; daily_return: number 
   if (!last || !previous || !Number.isFinite(Number(last.value)) || !Number.isFinite(Number(previous.value)) || Number(previous.value) === 0) return null;
   return Number(last.value) / Number(previous.value) - 1;
 }
+
+export const GUEST_STOCKS:Record<string,string>={
+  'EQUITY:XSHG:600519':'贵州茅台','EQUITY:XSHG:600036':'招商银行','EQUITY:XSHE:300750':'宁德时代',
+  'EQUITY:XSHE:002594':'比亚迪','EQUITY:XSHG:601318':'中国平安','EQUITY:XSHE:000333':'美的集团',
+  'EQUITY:XSHG:600900':'长江电力','EQUITY:XSHG:601398':'工商银行','EQUITY:XSHE:000858':'五粮液','EQUITY:XSHG:600030':'中信证券',
+};

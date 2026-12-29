@@ -1,4 +1,3 @@
-import { LoginButton } from '../components/AccountPanel';
 import { FinancialDataGrid, quoteColumn } from '../features/market/FinancialDataGrid';
 import React, { useEffect, useMemo, useState } from 'react';
 import Highcharts from 'highcharts/highstock.js';
@@ -180,8 +179,8 @@ export default function Watchlist() {
           <span>{assetLabel(item)}</span>
           <Button aria-label={'添加 ' + item.id} onClick={() => add(item.id)}>添加</Button></div>) : <p>没有匹配的可添加资产</p>}</div>}
       {(catalog || error) && !!liveIds.length && <details open><summary>实时行情 · 仅报价</summary>
-        {app.user?.permissions.includes('market:read') ? <LiveQuotes ids={liveIds} onRemove={remove}/> : <>
-          <div className="watch-hint">{app.user?'当前账号没有实时行情权限':<LoginButton>登录查看实时报价</LoginButton>}</div>
+        {!app.user || app.user.permissions.includes('market:read') ? <LiveQuotes ids={liveIds} onRemove={remove}/> : <>
+          <div className="watch-hint">当前账号没有实时行情权限</div>
           {liveIds.map(id=><div key={id} className="watchlist-row">
             <span>{instrumentName(id)}{instrumentName(id)!==id && <small> · {id}</small>}</span>
             <IconButton icon="close" label={'移出自选 '+id} onClick={()=>remove(id)}/>

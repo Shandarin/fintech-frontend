@@ -1,3 +1,4 @@
+import { GUEST_STOCKS } from '../features/dashboard/widgets';
 import { protectedRequest } from './identity';
 
 export type Instrument = {instrument_id:string; name?:string; asset_type:string; venue:string; currency:string; capabilities:{provider:string; available:boolean; status:string}[]};
@@ -17,7 +18,7 @@ export function priceFields(q:QuoteView['quote']):{label:string;price:Price}[] {
   return ([['成交',q.last_price],['指数',q.index_value],['参考汇率',q.indicative_rate],['买价',q.bid_price],['卖价',q.ask_price]] as [string,Price|null][])
     .filter((v):v is [string,Price]=>v[1]?.value!=null).map(([label,price])=>({label,price}));
 }
-export const names:Record<string,string> = {'EQUITY:XSHG:600519':'贵州茅台','EQUITY:XSHE:000001':'平安银行','EQUITY:XHKG:00700':'腾讯控股','ETF:XSHG:510300':'沪深300 ETF','INDEX:XSHG:000001':'上证指数','EQUITY:US:AAPL':'Apple','EQUITY:US:MSFT':'Microsoft','ETF:US:SPY':'SPDR S&P 500 ETF','INDEX:US:SP500':'标普500','FX:SPOT:USD:CNH':'美元 / 离岸人民币','FX:SPOT:EUR:USD':'欧元 / 美元'};
+export const names:Record<string,string> = {...GUEST_STOCKS,'EQUITY:XSHE:000001':'平安银行','EQUITY:XHKG:00700':'腾讯控股','ETF:XSHG:510300':'沪深300 ETF','INDEX:XSHG:000001':'上证指数','EQUITY:US:AAPL':'Apple','EQUITY:US:MSFT':'Microsoft','ETF:US:SPY':'SPDR S&P 500 ETF','INDEX:US:SP500':'标普500','FX:SPOT:USD:CNH':'美元 / 离岸人民币','FX:SPOT:EUR:USD':'欧元 / 美元'};
 export const instrumentName = (id:string) => names[id] || id;
 export const issueText = (code:string) => ({UNSUPPORTED:'暂不支持',NOT_CONFIGURED:'来源未配置',DISABLED:'来源未启用',UNVERIFIED:'来源尚未验证',PENDING:'正在获取行情…',CAPACITY_EXCEEDED:'订阅容量已满',NO_DATA:'来源暂无数据',PARSE_FAILED:'来源解析失败',UPSTREAM_UNAVAILABLE:'来源暂不可用',RATE_LIMITED:'来源限流',ACCESS_DENIED:'来源拒绝访问',STALE:'验证过期',FRESH:'已验证',UNKNOWN:'状态未知',MARKET_CLOSED:'市场休市'} as Record<string,string>)[code] || code;
 export function quoteRetryDelay(rejected:ItemError[], attempt:number) {

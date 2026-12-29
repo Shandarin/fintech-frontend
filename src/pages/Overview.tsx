@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { Menu } from '@base-ui/react/menu';
-import { LoginButton } from '../components/AccountPanel';
 import { board } from '../features/dashboard/grid';
 import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
@@ -29,7 +28,7 @@ import { addDashboardWidget, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, remov
 
 import { DEFAULT_BENCHMARKS, benchmarkSpan, closeReturn } from '../features/dashboard/widgets';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
-import { useCatalog, useNewsCodes } from '../features/market/queries';
+import { useCatalog } from '../features/market/queries';
 type Price = { business_date: string; value: string; daily_return: number | null };
 const priceSources = new Map([['intraday', '分时行情'], ['daily_close', '日线收盘'], ['yield_curve', '收益率曲线']]);
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
@@ -46,24 +45,7 @@ function stateTone(name: string): 'bull' | 'bear' | 'neutral' {
   return label === '牛市' ? 'bull' : label === '熊市' ? 'bear' : 'neutral';
 }
 
-const guestStocks = new Map([
-  ['SH600519','贵州茅台'],['SH600036','招商银行'],['SZ300750','宁德时代'],['SZ002594','比亚迪'],
-  ['SH601318','中国平安'],['SZ000333','美的集团'],['SH600900','长江电力'],['SH601398','工商银行'],
-  ['SZ000858','五粮液'],['SH600030','中信证券'],
-]);
 const monitorIds=['沪深300','恒生指数','标普500','COMEX黄金期货','美元兑离岸人民币'];
-
-function GuestStocks(){
-  const {data,error,refetch}=useNewsCodes();
-  if(error)return <Button onClick={()=>void refetch()}>重新加载股票目录</Button>;
-  if(!data)return <p className="board-preview" role="status">正在读取股票目录…</p>;
-  const available=new Set(data);
-  const codes=[...new Set([...guestStocks.keys(),...data].filter(code=>available.has(code) && /^(SH(60[0135]|68[89])|SZ(00[0123]|30[01]))\d{3}$/.test(code)))].slice(0,10);
-  return <div className="guest-stocks">{codes.map(code=>
-    <a key={code} href={'#/data?tab=news&view=stock&code='+code}>
-      <strong>{guestStocks.get(code)??code.slice(2)}</strong><small>{code}</small>
-    </a>)}</div>;
-}
 
 function DashboardMonitor(){
   const {user}=useApp();
@@ -103,7 +85,7 @@ export default function Overview(): React.ReactElement {
   const guestCards=widgets.includes('index-returns');
   const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(performanceEnabled || guestCards ? DEFAULT_BENCHMARKS : [])])], [benchmarks, performanceEnabled, guestCards]);
   const toggleBenchmark = (name: string) => update(s => ({ ...s, benchmarks: s.benchmarks.includes(name) ? s.benchmarks.filter(id => id !== name) : [...s.benchmarks, name] }));
-  const hasMarket=!!user?.permissions.includes('market:read');
+  const hasMarket=!user || user.permissions.includes('market:read');
   const market=useRealtimeMarket(hasMarket && (widgets.includes('realtime-watchlist') || widgets.includes('intraday')),widgets.includes('intraday'));
   const savedCloses=!hasMarket?state.watchlist:state.watchlist.filter(id=>!market.watch.includes(id));
   const [resetOpen, setResetOpen] = useState(false);
@@ -357,12 +339,12 @@ export default function Overview(): React.ReactElement {
           case 'index-returns': return <DashboardWidget key={id} {...frameProps(id)}>{guestList()}</DashboardWidget>;
           case 'monitoring':
             return <DashboardWidget key={id} {...frameProps(id)} action={user?.permissions.includes("monitoring:read")?<MonitorWidgetActions/>:<small>默认监控 · 单日涨跌</small>}><DashboardMonitor/></DashboardWidget>;
-          case 'realtime-watchlist': if(!user) return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={<small>默认股票 · 个股新闻</small>}><GuestStocks/>{!!state.watchlist.length && <SavedCloses ids={state.watchlist}/>}</DashboardWidget>;
+          case 'realtime-watchlist':
             return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && !!market.watch.length && <AddWatchlist market={market}/>}>
               {!state.watchlist.length?<p className="board-preview"><a className="text-link" href="#/watchlist">＋ 添加自选</a></p>:!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:market.watch.length>0 && <RealtimeWatchlist market={market}/>}
               {!!savedCloses.length && <SavedCloses ids={savedCloses}/>}
             </DashboardWidget>;
-          case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}>{!user?<LoginButton>登录查看分时行情</LoginButton>:user.permissions.includes("market:read")?<IntradayWidget market={market}/>:<p>当前账号没有分时行情权限</p>}</DashboardWidget>;
+          case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}>{hasMarket?<IntradayWidget market={market}/>:<p>当前账号没有分时行情权限</p>}</DashboardWidget>;
           case 'benchmarks': return <DashboardWidget key={id} {...frameProps(id)} span={benchmarkSpan(available.length)} action={<>{timestamp && <time className="dashboard-asof" dateTime={timestamp}>{timestamp}</time>}<IconButton icon="plus" label="编辑指数行情" onClick={() => setBenchmarkEditor(true)}/></>}>
             {!available.length && !loadingDashboard && <Button variant="ghost" icon="plus" onClick={()=>setBenchmarkEditor(true)}>选择指数</Button>}
             <div className="benchmark-strip" style={{ '--benchmark-columns': Math.max(1, Math.min(available.length, 6)) } as React.CSSProperties}>{available.map(name => {

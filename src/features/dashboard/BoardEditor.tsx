@@ -1,4 +1,3 @@
-import { LoginButton } from '../../components/AccountPanel';
 import { useCallback, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import { Button, Modal } from '../../components/ui';
 import { Input } from '../../components/ui/input';
@@ -55,7 +54,7 @@ export function WidgetPicker({ids,toggle,close,editing}:{editing:boolean;ids:Das
   const [group,setGroup]=useState('全部');
   const items=DASHBOARD_WIDGETS.filter(w=>(group==='全部'||category(w.id)===group)&&w.title.toLowerCase().includes(query.trim().toLowerCase()));
   const added=items.filter(w=>ids.includes(w.id));
-  const lockedIntraday=!user?.permissions.includes('market:read');
+  const lockedIntraday=!!user && !user.permissions.includes('market:read');
   const choices=items.filter(w=>!ids.includes(w.id)).sort((a,b)=>lockedIntraday?Number(a.id==='intraday')-Number(b.id==='intraday'):0);
   function list(rows:typeof items,active:boolean){
     return <div className="dashboard-picker">{rows.map(w=>{
@@ -63,7 +62,7 @@ export function WidgetPicker({ids,toggle,close,editing}:{editing:boolean;ids:Das
       const locked=active?!editing:restricted;
       return <button key={w.id} type="button" className={'dashboard-picker-item'+(active?' is-added':'')} disabled={locked}
         aria-label={(active?editing?'移除':'已添加':'添加')+w.title+'卡片'} onClick={()=>toggle(w.id)}>
-        <Icon name={w.icon} size={18}/><span>{w.title}{restricted && <small>{user?'需实时行情权限':'需登录及实时行情权限'}</small>}</span>
+        <Icon name={w.icon} size={18}/><span>{w.title}{restricted && <small>需实时行情权限</small>}</span>
         <Icon name={locked?(active?'check':'lock'):active?'minus':'plus'} size={16}/>
       </button>;
     })}</div>;
@@ -72,7 +71,6 @@ export function WidgetPicker({ids,toggle,close,editing}:{editing:boolean;ids:Das
     <Input aria-label="搜索卡片" placeholder="搜索卡片" value={query} onChange={e=>setQuery(e.target.value)}/>
     <div className="segments board-categories">{['全部','行情','研究','资讯','监控'].map(name=>
       <button key={name} className={group===name?'active':''} aria-pressed={group===name} onClick={()=>setGroup(name)}>{name}</button>)}</div>
-    {!user && choices.some(w=>w.id==='intraday') && <LoginButton>登录查看分时行情</LoginButton>}
     <small className="board-save-hint">{editing?'点击完成保存布局，取消放弃修改':'选择卡片后立即添加并保存'}</small>
     {list(choices,false)}
     {!!added.length && <details><summary>已添加（{added.length}）</summary>{list(added,true)}</details>}

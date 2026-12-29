@@ -1,7 +1,7 @@
 import { board } from '../features/dashboard/grid';
 import type { PersistedState } from '../types';
 import { initialState } from '../state/defaultState';
-import { sanitizeDashboardWidgets } from '../features/dashboard/widgets';
+import { GUEST_STOCKS, sanitizeDashboardWidgets } from '../features/dashboard/widgets';
 
 // Presentation preferences are deliberately separate from the retired demo workspace.
 // Never rehydrate market data, accounts, permissions, alerts or model outputs from it.
@@ -17,6 +17,7 @@ function preferenceKey(owner?:string) {
 }
 export function readState(owner?:string): PersistedState {
   const base = initialState();
+  if(!owner)base.watchlist=Object.keys(GUEST_STOCKS);
   try {
     const personal=localStorage.getItem(preferenceKey(owner));
     const raw = personal ?? localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
@@ -45,7 +46,7 @@ export function readState(owner?:string): PersistedState {
     if (Array.isArray(saved.benchmarks)) base.benchmarks = [...new Set<string>(saved.benchmarks.filter((id: unknown): id is string => typeof id === 'string' && !!id.trim()))];
     // Old watchlist IDs identify synthetic assets, so only read the new key's entries.
     if (!personal) return base;
-    if (Array.isArray(saved.watchlist)) base.watchlist = [...new Set<string>(saved.watchlist.filter((id: unknown): id is string => typeof id === 'string'))];
+    if (Array.isArray(saved.watchlist) && (owner || saved.watchlist.length || saved.guestWatchInitialized)) base.watchlist = [...new Set<string>(saved.watchlist.filter((id: unknown): id is string => typeof id === 'string'))];
     if (Array.isArray(saved.watchGroups)) base.watchGroups = saved.watchGroups.flatMap((g: {name?:unknown; ids?:unknown}) =>
       g && typeof g.name === 'string' && Array.isArray(g.ids) ? [{name:g.name, ids:g.ids.filter(id=>base.watchlist.includes(id))}] : []);
   } catch { /* Unavailable or invalid browser storage must not prevent reading the market. */ }
@@ -53,7 +54,7 @@ export function readState(owner?:string): PersistedState {
 }
 export function writeState(state: PersistedState, owner?:string): boolean {
   try {
-    localStorage.setItem(preferenceKey(owner), JSON.stringify({ schema: 2, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, dashboardDock:state.dashboardDock, dashboardGrid:state.dashboardGrid, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
+    localStorage.setItem(preferenceKey(owner), JSON.stringify({ schema: 2, guestWatchInitialized:!owner, dashboardVersion: DASHBOARD_VERSION, prefs: { positiveGreen: state.prefs.positiveGreen, compact: state.prefs.compact }, widgets: state.widgets, dashboardDock:state.dashboardDock, dashboardGrid:state.dashboardGrid, watchlist: state.watchlist, watchGroups: state.watchGroups, benchmarks: state.benchmarks }));
     return true;
   } catch { return false; }
 }

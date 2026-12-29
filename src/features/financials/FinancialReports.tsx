@@ -1,4 +1,3 @@
-import { LoginButton } from '../../components/AccountPanel';
 import { useApp } from '../../state/AppContext';
 import { useCatalog,useNewsCodes } from '../market/queries';
 import { filingSecurity,visibleAssets,newsEquity } from '../market/assets';
@@ -44,7 +43,7 @@ function CompanySearch({market,symbol,choose}:{market:Market;symbol:string;choos
   const [remote,setRemote]=useState<SearchResponse['items']>([]);
   const [status,setStatus]=useState('');
   const term=symbol.trim().toUpperCase();
-  const allowed=user?.permissions.includes('market:read');
+  const allowed=!user || user.permissions.includes('market:read');
   const lookup=market==='CN' && !!term && !/^\d{6}$/.test(term);
   const {data:codes=[],isLoading,isError,refetch}=useNewsCodes(lookup);
   const indexed=React.useMemo(()=>codes.flatMap(code=>{
@@ -91,7 +90,6 @@ function CompanySearch({market,symbol,choose}:{market:Market;symbol:string;choos
     {lookup && isLoading && <small role="status">正在搜索证券…</small>}
     {!companies.size && !allowed && !isLoading && <>
       <small>未匹配到公司，请输入证券代码</small>
-      {!user && <LoginButton beforeOpen={()=>history.replaceState({...history.state,filingSearch:{symbol,market}},'')}>登录搜索更多公司</LoginButton>}
     </>}
   </div>;
 }

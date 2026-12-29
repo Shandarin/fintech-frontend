@@ -70,6 +70,9 @@ test('proxy adds the credential only to realtime requests and middleware fails c
   const denied={setHeader(){},end(){this.ended=true;}};
   handler({...request,socket:{remoteAddress:'10.0.0.2'}},denied,()=>assert.fail());assert.equal(denied.statusCode,403);
   let forward;authorizeMarketProxy({on:(event,fn)=>{forward=fn;}},'server-secret');
+  let guest;
+  authorizeMarketProxy({on:(event,fn)=>{guest=fn;}},'');
+  guest({destroy:()=>assert.fail(),setHeader:()=>assert.fail()},{...request,url:'/api/v1/market/realtime/instruments'});
   let auth;const outgoing={setHeader:(name,value)=>{auth=value;},destroy:()=>assert.fail()};
   forward(outgoing,{...request,url:'/api/v1/market/realtime/instruments'});assert.equal(auth,'Bearer server-secret');
   auth=undefined;forward(outgoing,{...request,url:'/api/v1/market/latest'});assert.equal(auth,undefined);

@@ -239,8 +239,8 @@
 .dashboard-menu [role=menuitem] { display:flex; align-items:center; gap:8px; min-width:124px; min-height:34px; }
 .dashboard-menu [data-disabled] { opacity:.5; cursor:default; }
 
-.guest-stocks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-.guest-stocks a { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:0 12px; min-height:37px; font-size:13px; color:var(--ink); border-bottom:1px solid var(--border); }
-.guest-stocks a:hover { background:var(--surface-soft); color:var(--accent); }
-.guest-stocks small { color:var(--muted); font-size:11px; }
-@container (max-width:390px) { .guest-stocks a { flex-direction:column; align-items:start; gap:0; padding:4px 8px; } }
+[data-widget-id="realtime-watchlist"] .realtime-table-scroll { overflow:auto; overscroll-behavior:contain; }
+[data-widget-id="realtime-watchlist"] .realtime-table thead th { position:sticky; top:0; z-index:1; }
+.board-cell[data-widget-id="realtime-watchlist"] .realtime-table-panel { display:flex; flex-direction:column; max-height:100%; }
+[data-widget-id="realtime-watchlist"] .widget-content { max-height:clamp(220px,40vh,380px); overflow:auto; }
+[data-widget-id="realtime-watchlist"] .widget-content .realtime-table-scroll { max-height:clamp(220px,40vh,380px); }

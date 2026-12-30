@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { board } from '../features/dashboard/grid';
 import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
 import { Input } from '../components/ui/input';
-import {MonitorWidget,MonitorWidgetActions,useMonitoring} from '../state/Monitoring';
+import {MonitorWidget,MonitorWidgetActions} from '../state/Monitoring';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Field, IconButton, Info, Modal, PageHead, Tabs } from '../components/ui';
 import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
@@ -41,16 +41,6 @@ const DockBoard=React.lazy(()=>import('../features/dashboard/DockBoard'));
 function stateTone(name: string): 'bull' | 'bear' | 'neutral' {
   const label = regimeName(name);
   return label === '牛市' ? 'bull' : label === '熊市' ? 'bear' : 'neutral';
-}
-
-const monitorIds=['沪深300','恒生指数','标普500','COMEX黄金期货','美元兑离岸人民币'];
-
-function DashboardMonitor({expanded}:{expanded:string[]}){
-  const {user}=useApp();
-  const {page,error}=useMonitoring();
-  const personal=user?.permissions.includes('monitoring:read');
-  if(personal && (error || page?.items.length))return <MonitorWidget/>;
-  return <SavedCloses ids={monitorIds} expanded={expanded}/>;
 }
 
 function SavedCloses({ids,expanded}:{ids:string[];expanded:string[]}) {
@@ -312,7 +302,7 @@ export default function Overview(): React.ReactElement {
         switch (id) {
           case 'index-returns': return <DashboardWidget key={id} {...frameProps(id)}>{guestList()}</DashboardWidget>;
           case 'monitoring':
-            return <DashboardWidget key={id} {...frameProps(id)} action={user?.permissions.includes("monitoring:read")?<MonitorWidgetActions/>:<small>默认监控 · 单日涨跌</small>}><DashboardMonitor expanded={expanded}/></DashboardWidget>;
+            return <DashboardWidget key={id} {...frameProps(id)} action={<MonitorWidgetActions/>}><MonitorWidget/></DashboardWidget>;
           case 'realtime-watchlist':
             return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && <AddWatchlist market={market}/>}>
               {!state.watchlist.length?<p className="board-preview"><a className="text-link" href="#/watchlist">管理自选</a></p>:!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:market.watch.length>0 && <RealtimeWatchlist market={market}/>}

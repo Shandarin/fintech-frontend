@@ -46,7 +46,10 @@ with sync_playwright() as p:
     for page, url in [(home, ORIGIN), (other, ORIGIN + 'portable')]:
         page.set_default_timeout(12000)
         page.goto(url)
-        expect(page.locator('[data-widget-id="monitoring"]')).to_be_visible()
+        monitor = page.locator('[data-widget-id="monitoring"]')
+        expect(monitor.get_by_text('登录后可添加监控并查看规则状态。')).to_be_visible()
+        expect(page.get_by_role('link', name='新增监控')).to_have_attribute('href', '#/monitoring?new=1')
+        expect(monitor.locator('.guest-market')).to_have_count(0)
         expect(page.locator('.realtime-table tbody tr')).to_have_count(10)
         expect(page.locator('.realtime-table thead th')).to_have_count(4)
         expect(page.locator('.benchmark,.dashboard-news-row,.highcharts-container')).to_have_count(0)

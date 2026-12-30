@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { account, protectedRequest } from '../services/identity';
 import React,{createContext,useContext,useEffect,useState,useRef} from 'react';
 import {Icon} from '../components/Icon';
@@ -193,11 +194,36 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
 }
 export const useMonitoring = () => useContext(Context);
 export function MonitorWidgetActions() {
-  const { page, write, connection } = useMonitoring();
+  const user = account();
+  const { page } = useMonitoring();
+  const canAdd = !user || (user.permissions.includes('monitoring:read') && user.permissions.includes('monitoring:write'));
   return <div className="monitor-widget-actions">
-    <span aria-live="polite" title={connection}>{page ? page.unread + ' 条未读' : ''}</span>
-    <a className="dashboard-inline-link" href="#/monitoring?tab=events">全部<Icon name="arrow" size={14}/></a>
-    {write && <a className="monitor-add" href="#/monitoring?new=1" aria-label="新增监控" title="新增监控"><Icon name="plus" size={16}/></a>}
+    {!!page?.unread && <a className="dashboard-inline-link" href="#/monitoring?tab=events">{page.unread} 条未读</a>}
+    {user?.permissions.includes('monitoring:read') &&
+      <a className="dashboard-inline-link" href="#/monitoring?tab=rules">全部<Icon name="arrow" size={14}/></a>}
+    {canAdd && <a className="monitor-add" href="#/monitoring?new=1" aria-label="新增监控" title="新增监控"><Icon name="plus" size={16}/></a>}
   </div>;
 }
-export function MonitorWidget(){const {page,error,refresh,write}=useMonitoring();if(!page&&!error)return null;return <div className="monitor-widget">{error?<p role="status">{error} <button onClick={refresh}>重试</button></p>:page?.items.length?<div>{page.items.slice(0,5).map(e=><a className="monitor-event-row" key={e.id} href={'#/monitoring?tab=events&event='+e.id}><span>{!e.read_at&&<i className="monitor-dot"/>}{e.title}</span><small>{monitorText(e.kind)} · {new Date(e.created_at).toLocaleString()}</small></a>)}</div>:<nav className="dashboard-presets" aria-label="监控规则">{write && ['PRICE','ANNOUNCEMENT','DATA'].map(type=><a key={type} href={'#/monitoring?new=1&type='+type}>＋ {monitorText(type)}</a>)}<a href="#/monitoring?tab=rules">管理规则</a></nav>}</div>;}
+
+export function MonitorWidget() {
+  const user = account();
+  const canRead = !!user?.permissions.includes('monitoring:read');
+  const rules = useQuery({
+    queryKey:['monitoring','rules'],
+    enabled:canRead,
+    queryFn:({signal})=>monitorApi<{items:MonitorRule[]}>('rules','GET',undefined,signal),
+    refetchInterval:30_000,
+    staleTime:10_000
+  });
+  if(!user)return <p className="monitor-empty">登录后可添加监控并查看规则状态。</p>;
+  if(!canRead)return <p className="monitor-empty">当前账号没有查看监控的权限。</p>;
+  if(rules.isError)return <p className="monitor-empty" role="status">{rules.error.message} <button onClick={()=>void rules.refetch()}>重试</button></p>;
+  if(rules.isPending)return <p className="monitor-empty" role="status">正在加载监控规则…</p>;
+  if(!rules.data.items.length)return <p className="monitor-empty">暂无监控规则。</p>;
+  return <div className="monitor-widget">
+    {rules.data.items.slice(0,5).map(rule=><a className="monitor-event-row" key={rule.id} href="#/monitoring?tab=rules">
+      <span>{rule.name}</span>
+      <small>{monitorText(rule.kind)} · {rule.enabled ? monitorText(rule.status) : '已暂停'}</small>
+    </a>)}
+  </div>;
+}

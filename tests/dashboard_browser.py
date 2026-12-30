@@ -47,7 +47,10 @@ with sync_playwright() as p:
         page.set_default_timeout(12000)
         page.goto(url)
         monitor = page.locator('[data-widget-id="monitoring"]')
-        expect(monitor.get_by_text('登录后可添加监控并查看规则状态。')).to_be_visible()
+        expect(monitor.locator('.monitor-event-row')).to_have_count(5)
+        expect(monitor.get_by_text('待启用')).to_have_count(5)
+        expect(monitor.get_by_role('link', name='招商银行发布财报 公司公告 · 待启用')).to_have_attribute(
+            'href', '#/monitoring?new=1&preset=cmb')
         expect(page.get_by_role('link', name='新增监控')).to_have_attribute('href', '#/monitoring?new=1')
         expect(monitor.locator('.guest-market')).to_have_count(0)
         expect(page.locator('.realtime-table tbody tr')).to_have_count(10)

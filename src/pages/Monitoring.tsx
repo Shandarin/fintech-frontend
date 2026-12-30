@@ -7,7 +7,7 @@ import { Textarea } from '../components/ui/textarea';
 import { Table } from '../components/ui/table';
 import React,{useEffect,useState} from 'react';
 import {Button,Card,Field,Modal,PageHead,Tabs} from '../components/ui';
-import {collapseEvents,mergeHistory,monitorApi,monitorText,safeSource,useMonitoring,type Definition,type MonitorRule,type MonitorEvent,type EventPage} from '../state/Monitoring';
+import {defaultMonitorRules,collapseEvents,mergeHistory,monitorApi,monitorText,safeSource,useMonitoring,type Definition,type MonitorRule,type MonitorEvent,type EventPage} from '../state/Monitoring';
 import {instrumentName,marketRequest,type SearchResponse} from '../services/realtimeMarket';
 type Source={source:string;configured:boolean;status:string;checked_at:string|null};
 type Status={sources:Source[];ai_remaining:number;ai_daily_limit:number;rule_limit:number;running:number};
@@ -17,6 +17,11 @@ function newRule(type: string | null): Definition {
  if (type!=='ANNOUNCEMENT' && type!=='DATA' && type!=='AI') return emptyRule();
  return {...emptyRule(),type,domain:'market',dataset:'main',entity_id:'',metric:'',changes:'BOTH',category:'REPORT',question:'',trigger:'',domains:[]};
 }
+function ruleFromLocation(): Definition {
+ const params = new URLSearchParams(location.hash.split('?')[1]);
+ const preset = defaultMonitorRules.find(item=>item.id===params.get('preset'));
+ return preset ? {...newRule(preset.rule.type),...preset.rule} : newRule(params.get('type'));
+}
 const date=(v:string|null)=>v?new Date(v).toLocaleString():'—';
 const fields:Record<string,string>={last_price:'成交价',bid_price:'买价',ask_price:'卖价',index_value:'指数值',indicative_rate:'即期参考汇价',change_percent:'涨跌幅（%）'};
 function localTime(value?: string) {
@@ -25,7 +30,7 @@ function localTime(value?: string) {
  return new Date(time.getTime() - time.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
 export function RuleEditor({rule,onClose,onSaved,seed}:{seed?:{type:"AI"|"PRICE";text:string};rule:MonitorRule|null;onClose:()=>void;onSaved:()=>void}){
- const [d,setD]=useState<Definition>(()=>rule?.definition ?? (seed ? {...newRule(seed.type),question:seed.type==="AI"?seed.text:undefined} : newRule(new URLSearchParams(location.hash.split('?')[1]).get('type')))),[enabled,setEnabled]=useState(rule?.enabled??true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(seed?.type==='PRICE'?seed.text:''),[matches,setMatches]=useState<{instrument_id:string;name:string}[]>([]),[targets,setTargets]=useState<Target[]>([]),[times,setTimes]=useState<string[]>([]),[searchState,setSearchState]=useState('');
+ const [d,setD]=useState<Definition>(()=>rule?.definition ?? (seed ? {...newRule(seed.type),question:seed.type==="AI"?seed.text:undefined} : ruleFromLocation())),[enabled,setEnabled]=useState(rule?.enabled??true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(seed?.type==='PRICE'?seed.text:''),[matches,setMatches]=useState<{instrument_id:string;name:string}[]>([]),[targets,setTargets]=useState<Target[]>([]),[times,setTimes]=useState<string[]>([]),[searchState,setSearchState]=useState('');
  const [domains,setDomains]=useState(d.domains?.join(', ') ?? '');
  const missingTime=d.type==='AI' && d.schedule?.kind==='ONCE' && !localTime(d.schedule.at);
  const patch=(p:Partial<Definition>)=>setD(x=>({...x,...p}));

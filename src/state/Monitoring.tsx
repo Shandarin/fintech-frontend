@@ -3,6 +3,14 @@ import { account, protectedRequest } from '../services/identity';
 import React,{createContext,useContext,useEffect,useState,useRef} from 'react';
 import {Icon} from '../components/Icon';
 export type Definition={name:string;type:'PRICE'|'DATA'|'ANNOUNCEMENT'|'AI';instrument_id?:string;combination?:string;conditions?:{field:string;operator:string;threshold:string}[];domain?:string;dataset?:string;entity_id?:string;metric?:string;changes?:string;category?:string;question?:string;trigger?:string;domains?:string[];schedule?:{kind:string;timezone:string;time?:string;weekday?:number;hours?:number;at?:string};once?:boolean;cooldown_minutes?:number;browser_notify?:boolean};
+export const defaultMonitorRules = [
+  {id:'moutai', rule:{name:'贵州茅台单日涨幅超过 3%',type:'PRICE',instrument_id:'EQUITY:XSHG:600519',conditions:[{field:'change_percent',operator:'GT',threshold:'3'}]}},
+  {id:'catl', rule:{name:'宁德时代单日跌幅超过 3%',type:'PRICE',instrument_id:'EQUITY:XSHE:300750',conditions:[{field:'change_percent',operator:'LT',threshold:'-3'}]}},
+  {id:'byd', rule:{name:'比亚迪单日涨幅超过 5%',type:'PRICE',instrument_id:'EQUITY:XSHE:002594',conditions:[{field:'change_percent',operator:'GT',threshold:'5'}]}},
+  {id:'cmb', rule:{name:'招商银行发布财报',type:'ANNOUNCEMENT',instrument_id:'EQUITY:XSHG:600036',category:'REPORT'}},
+  {id:'pingan', rule:{name:'中国平安发布财报',type:'ANNOUNCEMENT',instrument_id:'EQUITY:XSHG:601318',category:'REPORT'}}
+] satisfies {id:string;rule:Partial<Definition> & Pick<Definition,'name'|'type'>}[];
+
 export type MonitorRule={id:string;version:number;name:string;kind:string;enabled:boolean;status:string;next_at:string|null;definition:Definition};
 export type MonitorEvent={id:string;rule_id:string;kind:string;title:string;body:Record<string,unknown>;created_at:string;read_at:string|null;browser_notify:boolean};
 export type EventPage={items:MonitorEvent[];unread:number;latest_id:string;next_cursor:string};
@@ -215,7 +223,12 @@ export function MonitorWidget() {
     refetchInterval:30_000,
     staleTime:10_000
   });
-  if(!user)return <p className="monitor-empty">登录后可添加监控并查看规则状态。</p>;
+  if(!user)return <div className="monitor-widget" aria-label="默认监控">
+    {defaultMonitorRules.map(({id,rule})=><a className="monitor-event-row" key={id} href={'#/monitoring?new=1&preset='+id}>
+      <span>{rule.name}</span>
+      <small>{monitorText(rule.type)} · 待启用</small>
+    </a>)}
+  </div>;
   if(!canRead)return <p className="monitor-empty">当前账号没有查看监控的权限。</p>;
   if(rules.isError)return <p className="monitor-empty" role="status">{rules.error.message} <button onClick={()=>void rules.refetch()}>重试</button></p>;
   if(rules.isPending)return <p className="monitor-empty" role="status">正在加载监控规则…</p>;

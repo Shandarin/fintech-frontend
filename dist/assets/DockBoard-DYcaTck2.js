@@ -1,4 +1,4 @@
-import{R as E,bu as Js,r as fe,bv as ft,bw as Xs,q as Se,bx as Zs,by as Ks}from"./index-DDbWMUX5.js";/**
+import{R as E,bu as Js,r as fe,bv as ft,bw as Xs,q as Se,bx as Zs,by as Ks}from"./index-q5kcGlgb.js";/**
  * dockview-core
  * @version 8.11.1
  * @link https://github.com/dockview/dockview

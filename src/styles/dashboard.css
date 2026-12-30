@@ -222,7 +222,8 @@
 .dashboard-picker-item:disabled { grid-column:1/-1; }
 .dashboard-picker-item:disabled small { display:block; }
 
-.benchmark-summary > small { display:block; font-size:12px; white-space:nowrap; }
+.benchmark-returns { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
+.benchmark-returns small { font-size:12px; font-variant-numeric:tabular-nums; }
 .dashboard-heading:has(+ .dashboard-editor) { position:sticky; top:42px; z-index:12; background:var(--surface); }
 @media(max-width:850px) {
   .dashboard-heading:has(+ .dashboard-editor) { top:45px; }

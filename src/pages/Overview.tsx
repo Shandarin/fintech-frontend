@@ -319,8 +319,10 @@ export default function Overview(): React.ReactElement {
                 <div className="benchmark-summary">
                   <span className="benchmark-name">{name}</span>
                   <strong className="benchmark-point">{numberZh(last.value)}</strong>
-                  <b className="benchmark-change" title="相对上一交易日收盘价">单日 {hasChange ? signedPercent(change!) : '—'}</b>
-                  <small className={five===null || five===0?'muted':five>0?'positive':'negative'}>近5日 {five===null?'—':signedPercent(five)}</small>
+                  <div className="benchmark-returns">
+                    <b className="benchmark-change" title="相对上一交易日收盘价">单日 {hasChange ? signedPercent(change!) : '—'}</b>
+                    <small className={five===null || five===0?'muted':five>0?'positive':'negative'}>近5日 {five===null?'—':signedPercent(five)}</small>
+                  </div>
                 </div>
                 {rows.length > 1 && <div className="benchmark-mini" aria-label={name+'区间走势'}><Sparkline values={rows.map(row => Number(row.value))} positive={hasChange ? change! >= 0 : Number(last.value) >= Number(rows[0].value)} height={34}/></div>}
 

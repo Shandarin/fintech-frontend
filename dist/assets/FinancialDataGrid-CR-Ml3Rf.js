@@ -1,4 +1,4 @@
-import{r as T,ad as Be,q as z}from"./index-BvepVxOd.js";/**
+import{r as T,ag as Be,q as z}from"./index-5vCgQ3_q.js";/**
    * table-core
    *
    * Copyright (c) TanStack

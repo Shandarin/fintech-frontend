@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { Menu } from '@base-ui/react/menu';
 import { board } from '../features/dashboard/grid';
 import { useBoard, WidgetPicker } from '../features/dashboard/BoardEditor';
@@ -9,7 +8,7 @@ import { Button, Field, IconButton, Info, Modal, PageHead, Tabs } from '../compo
 import { Sparkline, TimeChart, CHART_COLORS } from '../components/charts';
 import { Icon } from '../components/Icon';
 import { downloadFile } from '../lib/files';
-import { pages } from '../services/pagedApi';
+import { comparePrices } from '../features/market/comparison';
 import { REGIME_WIDGET_ASSETS, historyRows, loadReplays } from '../features/replay/heatmap';
 import { regimeName, regimeProbability, regimeExplanation, riskWatchStatus, regimeCard, todayFrom, type ReplayHistory, type TodayPrediction } from '../features/replay/model';
 import { isFiniteNumber } from '../lib/validation';
@@ -17,22 +16,21 @@ import { requestJson } from '../services/httpClient';
 import { DocDetail } from '../features/documents/Documents';
 import { numberZh, percent, signedPercent } from '../lib/format';
 import { OVERVIEW_DOCUMENT_TYPE_LABELS } from '../features/documents/model';
-import { hasQuoteValue, normaliseQuoteRows } from '../features/market/quotes';
+import { hasQuoteValue, closeReturn } from '../features/market/quotes';
 import { MARKET_SHORTCUTS } from '../config/navigation';
 import { useApp } from '../state/AppContext';
+import { realtimeOnlyIds } from '../services/realtimeMarket';
 import { useRealtimeMarket } from '../state/useRealtimeMarket';
 import { RealtimeWatchlist, IntradayWidget, AddWatchlist } from '../components/RealtimeWidgets';
 import Layouts from '../features/dashboard/LayoutsPanel';
 import { ChartHeight, DashboardWidget } from '../features/dashboard/DashboardWidget';
 import { addDashboardWidget, DASHBOARD_WIDGETS, DEFAULT_DASHBOARD_WIDGETS, removeDashboardWidget, type DashboardWidgetId } from '../features/dashboard/widgets';
 
-import { DEFAULT_BENCHMARKS, benchmarkSpan, closeReturn } from '../features/dashboard/widgets';
-import { useLatestQuotes } from '../features/market/useLatestQuotes';
+import { DEFAULT_BENCHMARKS, benchmarkSpan } from '../features/dashboard/widgets';
+import { useLatestQuotes, useQuoteSeries } from '../features/market/useLatestQuotes';
 import { useCatalog } from '../features/market/queries';
-type Price = { business_date: string; value: string; daily_return: number | null };
 const priceSources = new Map([['intraday', '分时行情'], ['daily_close', '日线收盘'], ['yield_curve', '收益率曲线']]);
 type Document = { record_id: string; title: string; business_date: string; date_known: number; metric: string };
-const validPrice = (row: Price) => row && typeof row.business_date === 'string' && hasQuoteValue(row);
 const REGIME_WIDGET_IDS = Object.keys(REGIME_WIDGET_ASSETS);
 const REGIME_BULL_COLOR = '#22c55e';
 const REGIME_NEUTRAL_COLOR = '#eab308';
@@ -47,18 +45,18 @@ function stateTone(name: string): 'bull' | 'bear' | 'neutral' {
 
 const monitorIds=['沪深300','恒生指数','标普500','COMEX黄金期货','美元兑离岸人民币'];
 
-function DashboardMonitor(){
+function DashboardMonitor({expanded}:{expanded:string[]}){
   const {user}=useApp();
   const {page,error}=useMonitoring();
   const personal=user?.permissions.includes('monitoring:read');
   if(personal && (error || page?.items.length))return <MonitorWidget/>;
-  return <SavedCloses ids={monitorIds}/>;
+  return <SavedCloses ids={monitorIds} expanded={expanded}/>;
 }
 
-function SavedCloses({ids}:{ids:string[]}) {
+function SavedCloses({ids,expanded}:{ids:string[];expanded:string[]}) {
   const {data:catalog,isError,refetch}=useCatalog();
   const assets=catalog?.filter(a=>ids.includes(a.id))??[];
-  const {data,retry}=useLatestQuotes(assets);
+  const {data,retry}=useLatestQuotes(assets,true,expanded);
   if(isError)return <Button onClick={()=>void refetch()}>重新加载行情目录</Button>;
   return <div className="guest-market">{ids.map(id=>{
     const q=data?.quotes.get(id);
@@ -74,7 +72,7 @@ export default function Overview(): React.ReactElement {
   const { state, update, notify,user } = useApp();
   const benchmarks = state.benchmarks;
   const [benchmarkEditor, setBenchmarkEditor] = useState(false);
-  const {data:assets,isError:catalogError,isLoading:catalogLoading,refetch:retryCatalog}=useCatalog(benchmarkEditor);
+  const {data:assets,isError:catalogError,isLoading:catalogLoading,refetch:retryCatalog}=useCatalog(benchmarkEditor || !!state.watchlist.length);
   const catalog=assets?.filter(row=>row.metric==='close').map(row=>row.id)??[];
   const [query, setQuery] = useState('');
   const grid=useBoard();
@@ -83,14 +81,17 @@ export default function Overview(): React.ReactElement {
   const widgets=grid.current.ids;
   const performanceEnabled=widgets.includes('performance');
   const guestCards=widgets.includes('index-returns');
-  const quoteNames = useMemo(() => [...new Set([...benchmarks, ...(performanceEnabled || guestCards ? DEFAULT_BENCHMARKS : [])])], [benchmarks, performanceEnabled, guestCards]);
+  const expanded = [...new Set([
+    ...(widgets.includes('benchmarks') ? benchmarks : []),
+    ...(performanceEnabled || guestCards ? DEFAULT_BENCHMARKS : [])
+  ])];
   const toggleBenchmark = (name: string) => update(s => ({ ...s, benchmarks: s.benchmarks.includes(name) ? s.benchmarks.filter(id => id !== name) : [...s.benchmarks, name] }));
   const hasMarket=!user || user.permissions.includes('market:read');
-  const market=useRealtimeMarket(hasMarket && (widgets.includes('realtime-watchlist') || widgets.includes('intraday')),widgets.includes('intraday'));
+  const liveIds=useMemo(()=>realtimeOnlyIds(state.watchlist,assets??[]),[state.watchlist,assets]);
+  const market=useRealtimeMarket(hasMarket && (widgets.includes('realtime-watchlist') || widgets.includes('intraday')),widgets.includes('intraday'),liveIds);
   const savedCloses=!hasMarket?state.watchlist:state.watchlist.filter(id=>!market.watch.includes(id));
   const [resetOpen, setResetOpen] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [quotes, setQuotes] = useState<Record<string, Price[]>>({});
   const [historyByAsset, setHistoryByAsset] = useState<Record<string, ReplayHistory>>({});
   const [todayByAsset, setTodayByAsset] = useState<Record<string, TodayPrediction>>({});
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -100,18 +101,12 @@ export default function Overview(): React.ReactElement {
   const [loadingLatest, setLoadingLatest] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedDocument, setSelectedDocument] = useState('');
-  const [period,setPeriod]=useState<number | {from:string;to:string}>(90);
+  const [period,setPeriod]=useState<number | {from:string;to:string}>(3);
   const [rangeOpen,setRangeOpen]=useState(false);
   const custom=typeof period==='number'?null:period;
-  const historyRange=useQuery({
-    queryKey:['market','performance',custom],
-    enabled:performanceEnabled && !!custom,
-    queryFn:async ({signal})=>Object.fromEntries(await Promise.all(DEFAULT_BENCHMARKS.map(async name=>{
-      const rows=await pages<Price>('market-api/v1/market/daily-return',signal,{asset_id:name,dataset:'main',...custom});
-      return [name,normaliseQuoteRows(rows.filter(validPrice)) as Price[]] as const;
-    }))),
-  });
-  const wantQuotes = guestCards || widgets.includes('benchmarks') || widgets.includes('performance');
+  const marketSeries = useQuoteSeries(expanded.map(id=>({id,metric:'close'})), ()=>'quarter');
+  const quotes = Object.fromEntries(Object.entries(marketSeries.rows).map(([id,rows])=>[id,rows.filter(hasQuoteValue)]));
+  const historyRange = useQuoteSeries(performanceEnabled && custom ? DEFAULT_BENCHMARKS.map(id=>({id,metric:'close'})) : [], ()=>custom??"quarter");
   const [selectedMarket,setSelectedMarket]=useState('regime-a-share');
   const grouped=widgets.includes('regime-overview');
   const regimeKey = REGIME_WIDGET_IDS.filter(id => grouped || widgets.includes(id as DashboardWidgetId)).join(',');
@@ -126,26 +121,10 @@ export default function Overview(): React.ReactElement {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setQuotes({}); setHistoryByAsset({}); setDocuments([]); setBaseErrors([]);
+    setHistoryByAsset({}); setDocuments([]); setBaseErrors([]);
     setLoading(true);
     const tasks: Promise<void>[] = [];
     const fail = (name: string) => { if (!signal.aborted) setBaseErrors(previous => [...previous, name]); };
-    async function loadQuote(name: string): Promise<Price[]> {
-      const latest = await requestJson('/market-api/v1', 'market/latest?' + new URLSearchParams({ asset_id: name, dataset: 'main' }), { signal: controller.signal });
-      if (latest.status !== 200) throw new Error('行情读取失败');
-      const end = (latest.body as { business_date?: string } | null)?.business_date;
-      if (!end) return [];
-      const start = new Date(end + 'T00:00:00Z');
-      if (!Number.isFinite(start.getTime())) throw new Error('行情日期无效');
-      start.setUTCDate(start.getUTCDate() - 90);
-      const rows = await pages<Price>('market-api/v1/market/daily-return', controller.signal, { asset_id: name, dataset: 'main', from: start.toISOString().slice(0, 10), to: end });
-      return normaliseQuoteRows(rows.filter(validPrice)) as Price[];
-    }
-    if (wantQuotes) for (const name of quoteNames) {
-      tasks.push(loadQuote(name).then(rows => {
-        if (!signal.aborted) setQuotes(previous => ({ ...previous, [name]: rows }));
-      }).catch(() => fail(name)));
-    }
     if (wantHistory) tasks.push(loadReplays(activeRegimeWidgets.map(id => REGIME_WIDGET_ASSETS[id]), signal,
       history => setHistoryByAsset(previous => ({ ...previous, [history.model.asset_id]: history })), fail, REGIME_TIMELINE_DAYS)
       .catch(() => fail('市场状态')));
@@ -157,7 +136,7 @@ export default function Overview(): React.ReactElement {
     // All four regime cards share one history request group. Await actual work, not card counts.
     void Promise.allSettled(tasks).then(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [revision, wantQuotes, wantHistory, wantDocuments, quoteNames, activeRegimeWidgets]);
+  }, [revision, wantHistory, wantDocuments, activeRegimeWidgets]);
 
   // Extra quotes are opt-in. Changing modes leaves the verified replay in place.
   useEffect(() => {
@@ -186,23 +165,18 @@ export default function Overview(): React.ReactElement {
   }, [revision, showLatest, wantAshareToday, wantBondToday]);
 
   const available = benchmarks.filter(name => quotes[name]?.length);
-  const chart = useMemo(() => {
-    const prices=custom ? historyRange.data??{} : quotes;
-    const comparable = DEFAULT_BENCHMARKS.filter(name => prices[name]?.length).map((name, index) => ({ name, color: CHART_COLORS[index % CHART_COLORS.length], byDay: new Map(prices[name].map(row => [row.business_date, Number(row.value)])) }));
-    const allDays = comparable.length ? [...comparable[0].byDay.keys()].filter(day => comparable.every(series => series.byDay.has(day))).sort() : [];
-    const end = allDays.at(-1);
-    const start = end ? new Date(end + 'T00:00:00Z') : undefined;
-    if(start && typeof period==='number')start.setUTCDate(start.getUTCDate()-period);
-    const from=custom?.from??start?.toISOString().slice(0,10);
-    const days=from ? allDays.filter(day=>day>=from && (!custom || day<=custom.to)) : [];
-    const series = days.length>1 ? comparable.filter(series => series.byDay.get(days[0]) !== 0).map(series => ({ name: series.name, color: series.color, values: days.map(day => (series.byDay.get(day)! / series.byDay.get(days[0])! - 1) * 100) })) : [];
-    return { days, series };
-  }, [quotes, period, custom, historyRange.data]);
+  const prices=custom ? historyRange.rows : quotes;
+  const comparison=comparePrices(DEFAULT_BENCHMARKS.filter(id=>prices[id]?.length).map(id=>({id,rows:prices[id]})),
+    typeof period==='number'?period:0,false,true);
+  const chart={
+    days:comparison?.series[0].data.map(([day])=>new Date(day).toISOString().slice(0,10))??[],
+    series:comparison?.series.map(({id,data},index)=>({name:id,color:CHART_COLORS[index % CHART_COLORS.length],values:data.map(([,value])=>value!)}))??[]
+  };
   const hasHistoryData = Object.keys(historyByAsset).length > 0;
   const hasTodayData = showLatest && Object.keys(todayByAsset).length > 0;
   const todayErrors = showLatest ? liveErrors : [];
-  const errors = [...baseErrors, ...todayErrors];
-  const loadingDashboard = loading || (showLatest && loadingLatest);
+  const errors = [...baseErrors, ...marketSeries.failures, ...todayErrors];
+  const loadingDashboard = loading || marketSeries.loading || (showLatest && loadingLatest);
   const hasData = available.length > 0 || hasHistoryData || hasTodayData || documents.length > 0;
   const [exporting, setExporting] = useState(false);
   async function exportReport() {
@@ -244,11 +218,11 @@ export default function Overview(): React.ReactElement {
     return <div className="guest-market">
       <div><span>指数 / 交易日</span><b>收盘</b><b>单日</b><b>近5日</b></div>
       {defaults.map(name=>{
-        const rows=quotes[name], last=rows.at(-1)!, start=Number(rows.at(-6)?.value);
+        const rows=quotes[name], last=rows.at(-1)!;
         return <a key={name} href={'#/data?tab=history&asset='+encodeURIComponent(name)}>
           <span>{name}<time>{last.business_date}</time></span>
           <strong>{numberZh(last.value)}</strong>
-          {percent(closeReturn(rows))}{percent(start>0 && last.value!=null?Number(last.value)/start-1:null)}
+          {percent(closeReturn(rows))}{percent(closeReturn(rows,5))}
         </a>;
       })}
     </div>;
@@ -338,11 +312,11 @@ export default function Overview(): React.ReactElement {
         switch (id) {
           case 'index-returns': return <DashboardWidget key={id} {...frameProps(id)}>{guestList()}</DashboardWidget>;
           case 'monitoring':
-            return <DashboardWidget key={id} {...frameProps(id)} action={user?.permissions.includes("monitoring:read")?<MonitorWidgetActions/>:<small>默认监控 · 单日涨跌</small>}><DashboardMonitor/></DashboardWidget>;
+            return <DashboardWidget key={id} {...frameProps(id)} action={user?.permissions.includes("monitoring:read")?<MonitorWidgetActions/>:<small>默认监控 · 单日涨跌</small>}><DashboardMonitor expanded={expanded}/></DashboardWidget>;
           case 'realtime-watchlist':
-            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && !!market.watch.length && <AddWatchlist market={market}/>}>
-              {!state.watchlist.length?<p className="board-preview"><a className="text-link" href="#/watchlist">＋ 添加自选</a></p>:!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:market.watch.length>0 && <RealtimeWatchlist market={market}/>}
-              {!!savedCloses.length && <SavedCloses ids={savedCloses}/>}
+            return <DashboardWidget key={id} {...frameProps(id)} title="我的自选" action={hasMarket && <AddWatchlist market={market}/>}>
+              {!state.watchlist.length?<p className="board-preview"><a className="text-link" href="#/watchlist">管理自选</a></p>:!hasMarket?<p className="watch-hint">当前账号没有实时行情权限 <a className="text-link" href="#/watchlist">管理自选</a></p>:market.watch.length>0 && <RealtimeWatchlist market={market}/>}
+              {!!savedCloses.length && <SavedCloses ids={savedCloses} expanded={expanded}/>}
             </DashboardWidget>;
           case 'intraday': return <DashboardWidget key={id} {...frameProps(id)}>{hasMarket?<IntradayWidget market={market}/>:<p>当前账号没有分时行情权限</p>}</DashboardWidget>;
           case 'benchmarks': return <DashboardWidget key={id} {...frameProps(id)} span={benchmarkSpan(available.length)} action={<>{timestamp && <time className="dashboard-asof" dateTime={timestamp}>{timestamp}</time>}<IconButton icon="plus" label="编辑指数行情" onClick={() => setBenchmarkEditor(true)}/></>}>
@@ -350,8 +324,7 @@ export default function Overview(): React.ReactElement {
             <div className="benchmark-strip" style={{ '--benchmark-columns': Math.max(1, Math.min(available.length, 6)) } as React.CSSProperties}>{available.map(name => {
               const rows = quotes[name], last = rows.at(-1)!, change = closeReturn(rows);
               const hasChange = change !== null;
-              const base=Number(rows.at(-6)?.value);
-              const five=base>0 && last.value!=null?Number(last.value)/base-1:null;
+              const five=closeReturn(rows,5);
               return <a className={`benchmark ${hasChange ? change! > 0 ? 'benchmark-up' : change! < 0 ? 'benchmark-down' : '' : ''}`} title={last.business_date} href={`#/data?tab=history&asset=${encodeURIComponent(name)}`} key={name}>
                 <div className="benchmark-summary">
                   <span className="benchmark-name">{name}</span>
@@ -364,11 +337,11 @@ export default function Overview(): React.ReactElement {
               </a>;
             })}</div>
           </DashboardWidget>;
-          case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 30, label: '1个月' }, { value: 90, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}<button type="button" aria-pressed={!!custom} className={custom?'active':''} onClick={()=>setRangeOpen(true)}>自选区间</button></div>}>
+          case 'performance': return <DashboardWidget key={id} {...frameProps(id)} action={<div className="segments" aria-label="走势区间">{[{ value: 1, label: '1个月' }, { value: 3, label: '3个月' }].map(p => <button key={p.value} type="button" className={period === p.value ? 'active' : ''} aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</button>)}<button type="button" aria-pressed={!!custom} className={custom?'active':''} onClick={()=>setRangeOpen(true)}>自选区间</button></div>}>
             <div className="card-inner">
               {custom && <small>{custom.from} 至 {custom.to}</small>}
-              {custom && historyRange.isError ? <p role="alert">区间行情读取失败 <Button onClick={()=>void historyRange.refetch()}>重试</Button></p>
-                : !chart.series.length ? <p className="board-preview" role="status">{(custom?historyRange.isPending:loading)?'正在读取行情…':'区间内共同交易日不足，请调整区间'}</p>
+              {custom && !!historyRange.failures.length ? <p role="alert">区间行情读取失败 <Button onClick={historyRange.retry}>重试</Button></p>
+                : !chart.series.length ? <p className="board-preview" role="status">{(custom?historyRange.loading:marketSeries.loading)?'正在读取行情…':'区间内共同交易日不足，请调整区间'}</p>
                 : <><div className="dashboard-chart-title"><Info label="市场表现计算口径">以区间首个共同交易日为基准，比较各资产的累计收益率。</Info><div className="chart-legend">{chart.series.map(series => <span key={series.name}><i style={{ background: series.color }}/>{series.name}</span>)}</div></div><ChartHeight.Consumer>{height=><TimeChart labels={chart.days} series={chart.series} height={custom?Math.max(100,height-20):height}/>}</ChartHeight.Consumer></>}</div>
           </DashboardWidget>;
           case 'regime-a-share':
@@ -419,7 +392,7 @@ export default function Overview(): React.ReactElement {
         (editing?grid.change:grid.save)(board(addDashboardWidget(widgets,id),grid.current.cells,grid.current.dock));
       }}/>}
     {loadingDashboard && <div className="load-track dashboard-load-track" role="status" aria-label="正在获取看板数据"><span/></div>}
-    {errors.length > 0 && <div className="load-error" role="status"><Icon name="info" size={16}/><span>{todayErrors.length ? todayErrors.join('、') + '暂不可用' : hasData ? '部分数据暂时无法加载' : '数据暂时无法加载'}</span><Info label="查看未加载的数据">{Array.from(new Set(errors)).join('、')}</Info><Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)} busy={loadingDashboard}>重试</Button></div>}
+    {errors.length > 0 && <div className="load-error" role="status"><Icon name="info" size={16}/><span>{todayErrors.length ? todayErrors.join('、') + '暂不可用' : hasData ? '部分数据暂时无法加载' : '数据暂时无法加载'}</span><Info label="查看未加载的数据">{Array.from(new Set(errors)).join('、')}</Info><Button variant="ghost" icon="refresh" onClick={() => {marketSeries.retry();setRevision(value => value + 1);}} busy={loadingDashboard}>重试</Button></div>}
     <div ref={grid.containerRef} className={'market-board'+(editing?' is-editing':'')} aria-label="我的市场看板">
       {grid.desktop && visible.length ? <React.Suspense fallback={<div role="status">正在加载看板…</div>}><DockBoard key={String(editing)+visible.join(',')} board={grid.current} visible={visible} editing={editing} change={grid.change} render={renderWidget}/></React.Suspense> : visible.map(renderWidget)}
     </div>

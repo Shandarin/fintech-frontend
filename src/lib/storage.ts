@@ -12,7 +12,7 @@ const SEPARATE_MARKETS = ['benchmarks','realtime-watchlist','monitoring','perfor
 const WATCHLIST_BELOW_CHART = ['benchmarks','performance','regime-overview','realtime-watchlist','monitoring','documents'] as const;
 const V2_DEFAULT = ['monitoring', 'realtime-watchlist', 'intraday', 'benchmarks', 'performance', 'regime', 'documents', 'shortcuts', 'tools'];
 const PREVIOUS_DEFAULT_WIDGETS = ['benchmarks', 'performance', 'regime', 'documents', 'shortcuts'];
-function preferenceKey(owner?:string) {
+export function preferenceKey(owner?:string) {
   return owner ? STORAGE_KEY+'.user.'+encodeURIComponent(owner) : STORAGE_KEY;
 }
 export function readState(owner?:string): PersistedState {

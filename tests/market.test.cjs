@@ -28,7 +28,38 @@ test('price comparison anchors on shared dates and preserves missing quotes', ()
   assert.deepEqual([result.start, result.end], ['2026-02-28','2026-03-31']);
   assert.deepEqual(result.series.map(s => Math.round(s.change)), [10,-5]);
   assert.equal(result.series[1].data[1][1], null);
+  assert.deepEqual(comparePrices([a,b],1,false,true).series.map(s=>s.data.length),[2,2]);
   assert.equal(comparePrices([a, series('B',[['2026-03-31','190']])], 0), undefined);
   b.rows[0].value = '0';
   assert.equal(comparePrices([a,b], 0), undefined);
+});
+
+test('daily prices reject rolled dates and month windows clamp leap days',()=>{
+  const {normaliseQuoteRows,closeReturn}=require('../.test-build/src/features/market/quotes.js');
+  const {monthsBefore}=require('../.test-build/src/features/market/comparison.js');
+  assert.throws(()=>normaliseQuoteRows([{business_date:'2026-02-29',value:'1'}]));
+  assert.equal(monthsBefore('2024-03-31',1),'2024-02-29');
+  assert.equal(monthsBefore('2026-05-31',3),'2026-02-28');
+  assert.equal(monthsBefore('2026-01-31',3),'2025-10-31');
+  assert.equal(closeReturn([{value:'12'},{value:null}]),null);
+  assert.equal(closeReturn([{value:'12'},{value:'16'},{value:'18',daily_return:0}],2),0.5);
+});
+test('aborted queued requests skip work and failures release capacity',async()=>{
+  const {requestLimit}=require('../.test-build/src/lib/limit.js');
+  const run=requestLimit(2);
+  const controller=new AbortController();
+  let active=0,max=0;
+  const tasks=Array.from({length:7},(_,i)=>run(i===3?controller.signal:new AbortController().signal,async()=>{
+    assert.notEqual(i,3);
+    max=Math.max(max,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    if(i===1)throw Error('failed');
+    return i;
+  }));
+  controller.abort();
+  const results=await Promise.allSettled(tasks);
+  assert.equal(max,2);
+  assert.equal(results[3].reason.name,'AbortError');
+  assert.equal(results[6].value,6);
 });

@@ -30,14 +30,31 @@ export function freshEvents(value: unknown, after: string): MonitorEvent[] {
     .filter(event => BigInt(event.id) > BigInt(after))
     .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
 }
-export function mergeEvents(page: EventPage, additions: MonitorEvent[]): EventPage {
+// Preserve the boundary of a loaded page when live messages push rows off the first page.
+export function mergeHistory(newer: MonitorEvent[], older: MonitorEvent[]) {
+  const seen = new Set(newer.map(item => item.id));
+  return [...newer, ...older.filter(item => !seen.has(item.id))];
+}
+type EventFeed = EventPage & { expanded?: boolean };
+export function mergeEvents(page: EventFeed, additions: MonitorEvent[]): EventFeed {
   const fresh = freshEvents(additions, page.latest_id);
   if (!fresh.length) return page;
-  const items = [...fresh.reverse(), ...page.items].slice(0, 50);
+  const merged = [...fresh.reverse(), ...page.items];
+  const items = page.expanded ? merged : merged.slice(0,50);
   return {
-    items, latest_id: items[0].id, unread: page.unread + fresh.filter(event => !event.read_at).length,
-    next_cursor: items.length === 50 ? items[items.length - 1].id : page.next_cursor,
+    ...page, items, latest_id: items[0].id, unread: page.unread + fresh.filter(event => !event.read_at).length,
+    next_cursor: !page.expanded && items.length === 50 ? items[items.length - 1].id : page.next_cursor,
   };
+}
+export function refreshEvents(previous: EventFeed|null, next: EventPage): EventFeed {
+  if(!previous)return next;
+  if(BigInt(previous.latest_id)>BigInt(next.latest_id))return previous;
+  return previous.expanded ? {...next,expanded:true,items:mergeHistory(next.items,previous.items),next_cursor:previous.next_cursor} : next;
+}
+export function collapseEvents(page: EventFeed|null) {
+  if(!page?.expanded)return page;
+  const items=page.items.slice(0,50);
+  return {...page,expanded:false,items,next_cursor:page.items.length>50 ? items[49].id : page.next_cursor};
 }
 export function safeSource(url:unknown):string|null{if(typeof url!=='string')return null;try{const u=new URL(url);return ['https:','http:'].includes(u.protocol)?u.href:null;}catch{return null;}}
 
@@ -65,11 +82,11 @@ async function browserNotify(event: MonitorEvent, scope: string, signal: AbortSi
   });
 }
 
-type MonitorState = { page: EventPage | null; error: string; connection: string; write: boolean; refresh: () => void };
-const Context = createContext<MonitorState>({ page:null, error:'', connection:'', write:false, refresh: () => {} });
+type MonitorState = { page: EventFeed | null; setPage: React.Dispatch<React.SetStateAction<EventFeed|null>>; error: string; connection: string; write: boolean; refresh: () => void };
+const Context = createContext<MonitorState>({ page:null, setPage:()=>{}, error:'', connection:'', write:false, refresh: () => {} });
 export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const user = account();
-  const [page, setPage] = useState<EventPage | null>(null);
+  const [page, setPage] = useState<EventFeed | null>(null);
   const [error, setError] = useState('');
   const [connection, setConnection] = useState('');
   const refresh = useRef<() => void>(() => {});
@@ -147,7 +164,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
           if (cursor === before) break;
         }
         if (signal.aborted) return;
-        setPage(previous => previous && BigInt(previous.latest_id) > BigInt(next.latest_id) ? previous : next);
+        setPage(previous => refreshEvents(previous,next));
         setError('');
         if (!socket) {
           try { await connect(); } catch { retry(); }
@@ -172,7 +189,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
   const write = Boolean(page && (!user || user.permissions.includes('monitoring:write')));
-  return <Context.Provider value={{ page, error, connection, write, refresh: () => refresh.current() }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ page, setPage, error, connection, write, refresh: () => refresh.current() }}>{children}</Context.Provider>;
 }
 export const useMonitoring = () => useContext(Context);
 export function MonitorWidgetActions() {

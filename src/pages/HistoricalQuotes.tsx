@@ -9,7 +9,7 @@ import type { Filing } from '../features/financials/model';
 import { numberZh, signedPercent } from '../lib/format';
 import { useLatestQuotes } from '../features/market/useLatestQuotes';
 import { AssetNews, type AssetStory } from '../features/documents/Documents';
-import { hasQuoteValue } from '../features/market/quotes';
+import { closeReturn, hasQuoteValue } from '../features/market/quotes';
 import { Button, Card, IconButton, Modal, Tabs } from '../components/ui';
 import { Icon } from '../components/Icon';
 import MarketChart, { type Quote, type ChartWindow, type Peer } from '../components/MarketChart';
@@ -162,8 +162,10 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
   const [overlayError, setOverlayError] = useState('');
   const [overlayReload, setOverlayReload] = useState(0);
   const rows = history.data??[];
-  const last = [...rows].reverse().find(hasValue);
-  const dailyReturn = last?.daily_return;
+  let lastIndex = rows.length-1;
+  while(lastIndex>=0 && !hasValue(rows[lastIndex]))lastIndex--;
+  const last = rows[lastIndex];
+  const dailyReturn = metric==='close' && last ? closeReturn(rows.slice(Math.max(0,lastIndex-1),lastIndex+1)) : last?.daily_return;
   const change = dailyReturn != null && Number.isFinite(dailyReturn) ? dailyReturn * 100 : null;
   const label = metric === 'yield' ? '债券收益率' : '收盘价';
 
@@ -212,7 +214,7 @@ function AssetDetail({history,current,assets,windowRef,tab,setTab,compare,setCom
     app.update(state => ({ ...state, watchlist: state.watchlist.includes(id) ? state.watchlist.filter(value => value !== id) : [...state.watchlist, id] }), undefined, 'self');
   }
 
-  const previous = last && rows[rows.indexOf(last)-1];
+  const previous = last && rows[lastIndex-1];
   const delta = previous && hasValue(previous) && previous.business_date!==last.business_date ? Number(last.value)-Number(previous.value) : null;
   const activeSession = sessions.find(s=>s.session_id===session);
   const [toolbar,setToolbar]=useState<HTMLDivElement|null>(null);

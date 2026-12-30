@@ -30,6 +30,11 @@ jobs:
           npm run build:portable
           npm run build
           test -s dist/index.html
+      - name: Check dashboard in Chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dashboard"
+          "$RUNNER_TEMP/dashboard/bin/pip" install playwright==1.52.0
+          CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/dashboard/bin/python" tests/dashboard_browser.py
       - name: Publish the frontend to Caddy
         env:
           DEPLOY_HOST: ${{ vars.ALIYUN_SSH_HOST }}

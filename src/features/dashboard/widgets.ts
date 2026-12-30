@@ -65,12 +65,6 @@ export function shiftDashboardWidget(current: readonly string[], widget: string,
 
 export const DEFAULT_BENCHMARKS = ['沪深300', '标普500', 'COMEX黄金期货', '美元指数DXY'];
 export const benchmarkSpan = (count: number): 'narrow' | 'wide' | 'full' => count <= 2 ? 'narrow' : count <= 5 ? 'wide' : 'full';
-export function closeReturn(rows: readonly {value: string; daily_return: number | null}[]): number | null {
-  const last = rows.at(-1), previous = rows.at(-2);
-  if (typeof last?.daily_return === 'number' && Number.isFinite(last.daily_return)) return last.daily_return;
-  if (!last || !previous || !Number.isFinite(Number(last.value)) || !Number.isFinite(Number(previous.value)) || Number(previous.value) === 0) return null;
-  return Number(last.value) / Number(previous.value) - 1;
-}
 
 export const GUEST_STOCKS:Record<string,string>={
   'EQUITY:XSHG:600519':'贵州茅台','EQUITY:XSHG:600036':'招商银行','EQUITY:XSHE:300750':'宁德时代',

@@ -1,3 +1,4 @@
+const {closeReturn}=require('../.test-build/src/features/market/quotes.js');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const dashboard = require('../.test-build/src/features/dashboard/widgets.js');
@@ -71,9 +72,9 @@ test('dashboard preferences: selected IDs and order survive reload, malformed ID
 
 test('index panel spans grow at three and six cards; returns use previous close', () => {
   assert.deepEqual([1,2,3,4,5,6,12].map(dashboard.benchmarkSpan), ['narrow','narrow','wide','wide','wide','full','full']);
-  assert.equal(dashboard.closeReturn([{value:'100',daily_return:null},{value:'110',daily_return:null}]), 110/100-1);
-  assert.equal(dashboard.closeReturn([{value:'0',daily_return:null},{value:'110',daily_return:null}]), null);
-  assert.equal(dashboard.closeReturn([{value:'100',daily_return:null}]), null);
+  assert.equal(closeReturn([{value:'100',daily_return:null},{value:'110',daily_return:null}]), 110/100-1);
+  assert.equal(closeReturn([{value:'0',daily_return:null},{value:'110',daily_return:null}]), null);
+  assert.equal(closeReturn([{value:'100',daily_return:null}]), null);
   localStore();
   const state = storage.readState(); state.benchmarks = ['上证指数','标普500'];
   storage.writeState(state); assert.deepEqual(storage.readState().benchmarks,state.benchmarks);

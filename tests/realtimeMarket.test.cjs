@@ -36,6 +36,7 @@ test('intraday validation rejects bad prices and unordered source times',()=>{
   const data={instrument_id:'INDEX:XSHG:000001',currency:'CNY',trading_date:'2026-11-06',timezone:'Asia/Shanghai',points:[{time:'2026-11-06T01:30:00Z',price:'3649.1800'}]};
   validateIntraday({status:'OK',data});assert.equal(data.points[0].price,'3649.1800');
   assert.throws(()=>validateIntraday({status:'OK'}));
+  assert.throws(()=>validateIntraday({status:'OK',data:{...data,trading_date:'2026-02-30'}}));
   assert.throws(()=>validateIntraday({status:'OK',data:{...data,points:[...data.points,...data.points]}}));
   assert.throws(()=>validateIntraday({status:'OK',data:{...data,points:[{...data.points[0],price:'NaN'}]}}));
 });
@@ -110,6 +111,8 @@ test('watchlist retains home instruments without duplicating historical or other
   assert.deepEqual(realtimeOnlyIds(ids,catalog),ids.slice(0,2));
   assert.deepEqual(realtimeOnlyIds(ids,catalog,[ids[1],'CSI300']),[ids[1]]);
   assert.deepEqual(realtimeOnlyIds(ids,[],[]),[]);
+  const history=Array.from({length:100},(_,i)=>({id:'ID'+i}));
+  assert.deepEqual(realtimeOnlyIds([...history.map(a=>a.id),ids[0]],history),[ids[0]]);
 });
 
 test('pending quotes retry early once, permanent rejections do not poll',()=>{

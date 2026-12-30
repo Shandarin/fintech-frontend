@@ -105,7 +105,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [staticSnapshot, setStaticSnapshot] = useState<Snapshot>();
   const [staticBusy, setStaticBusy] = useState(false);
-  const [range, setRange] = useState<{ from?: string; to?: string }>({});
+  const [researchRange, setResearchRange] = useState<{ from?: string; to?: string }>({});
+  const [replayRange, setReplayRange] = useState<{ from?: string; to?: string }>({});
   const [rate, setRate] = useState(5);
   const [date, setDate] = useState('');
   const quoteHeader = useRef<HTMLDivElement>(null);
@@ -139,6 +140,8 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
   const relevantSessions = sessions.filter(item => item.model_id === modelId);
   const session = relevantSessions.find(item => item.session_id === id);
   const isResearch = section === 'features';
+  const range = isResearch ? researchRange : isStatic || creating ? replayRange : {};
+  const setRange = isResearch ? setResearchRange : setReplayRange;
   const isReplay = section === '历史回放';
 
   useEffect(() => {
@@ -152,7 +155,7 @@ export default function LiveReplay({ section }: { section: string }): React.Reac
     window.addEventListener('hashchange', navigate);
     return () => { createRequest.current?.abort(); window.removeEventListener('hashchange', navigate); };
   }, []);
-  useEffect(() => { setRange({}); setDate(''); setActionError(''); setFeatureKey(isStatic ? 'close' : 'momentum_20d'); }, [modelId, id, isStatic]);
+  useEffect(() => { setResearchRange({}); setReplayRange({}); setDate(''); setActionError(''); setFeatureKey(isStatic ? 'close' : 'momentum_20d'); }, [modelId, id, isStatic]);
 
   useEffect(() => {
     const controller = new AbortController();

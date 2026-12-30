@@ -1,3 +1,4 @@
+import { isDate } from '../lib/validation';
 import { GUEST_STOCKS } from '../features/dashboard/widgets';
 import { protectedRequest } from './identity';
 
@@ -12,7 +13,7 @@ export function validWatch(value:unknown):string[] {
 }
 export function realtimeOnlyIds(saved: string[], catalog: {id:string}[], group?: string[]) {
   const historical = new Set(catalog.map(item => item.id));
-  return validWatch(saved).filter(id => !historical.has(id) && (!group || group.includes(id)));
+  return validWatch(saved.filter(id => !historical.has(id) && (!group || group.includes(id))));
 }
 export function priceFields(q:QuoteView['quote']):{label:string;price:Price}[] {
   return ([['成交',q.last_price],['指数',q.index_value],['参考汇率',q.indicative_rate],['买价',q.bid_price],['卖价',q.ask_price]] as [string,Price|null][])
@@ -44,7 +45,7 @@ export function validSequence(previous:{id:string;sequence:number}|null,message:
 export function validateIntraday(value:IntradayResponse):void {
   if(!value || typeof value.status!=='string')throw new Error('分时行情格式无效');
   const data=value.data;if(!data){if(value.status==='OK')throw new Error('分时行情缺少数据');return;}
-  if(typeof data.instrument_id!=='string' || typeof data.currency!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.trading_date) || !Array.isArray(data.points) || !data.points.length)throw new Error('分时行情格式无效');
+  if(typeof data.instrument_id!=='string' || typeof data.currency!=='string' || !isDate(data.trading_date) || !Array.isArray(data.points) || !data.points.length)throw new Error('分时行情格式无效');
   new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone});
   let previous=-Infinity;
   for(const point of data.points){

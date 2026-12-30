@@ -1,0 +1,1 @@
+import{an as e}from"./index-5vCgQ3_q.js";async function n(r,a,t){const s=await e("/api/v1",r,{method:t===void 0?"GET":"POST",body:t,signal:a});if(s.status<200||s.status>=300)throw Object.assign(new Error(s.body?.error?.message||"HTTP "+s.status),{status:s.status});return s.body}export{n as r};

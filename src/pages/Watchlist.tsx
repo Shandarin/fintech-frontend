@@ -11,7 +11,7 @@ import { comparePrices } from '../features/market/comparison';
 import { useCatalog, useComparison } from '../features/market/queries';
 import { instrumentName, realtimeOnlyIds } from '../services/realtimeMarket';
 import { useRealtimeMarket } from '../state/useRealtimeMarket';
-import { RealtimeWatchlist } from '../components/RealtimeWidgets';
+import { AddWatchlist, RealtimeWatchlist } from '../components/RealtimeWidgets';
 import { useApp } from '../state/AppContext';
 import { AssetNews } from '../features/documents/Documents';
 import { SavedViews } from '../components/SavedViews';
@@ -114,10 +114,6 @@ function Comparison({ ids, assets, onChange }: { ids: string[]; assets: MarketAs
   </>;
 }
 
-function LiveQuotes({ids,onRemove}: {ids: string[]; onRemove: (id:string)=>void}) {
-  const market = useRealtimeMarket(true, false, ids);
-  return <RealtimeWatchlist market={market} onRemove={onRemove}/>;
-}
 
 export default function Watchlist() {
   const app = useApp();
@@ -135,6 +131,8 @@ export default function Watchlist() {
   const activeGroup=app.state.watchGroups?.find(g=>g.name===watchGroup);
   const liveIds = useMemo(() => realtimeOnlyIds(app.state.watchlist, catalog ?? [], activeGroup?.ids),
     [app.state.watchlist, catalog, activeGroup]);
+  const canReadLive = !app.user || app.user.permissions.includes('market:read');
+  const market = useRealtimeMarket(canReadLive && !!(catalog || error), false, liveIds);
   const watched = allWatched.filter(item=>!activeGroup || activeGroup.ids.includes(item.id));
   const latest=useLatestQuotes(watched);
   const quote=(a:MarketAsset)=>latest.data?.quotes.get(a.id);
@@ -168,7 +166,7 @@ export default function Watchlist() {
     setRemoved(undefined);
   }
   return <><PageHead title="自选"/><div className={'watchlist-layout'+(selected.length?'':' list-only')}>
-    <Card title="我的自选" action={!!eligible.length && <small aria-live="polite">对比已选 {selected.length} / 4</small>} className="watch-assets">
+    <Card title="我的自选" action={<>{!!eligible.length && <small aria-live="polite">对比已选 {selected.length} / 4</small>}{canReadLive && <AddWatchlist market={market} onAdd={add}/>}</>} className="watch-assets">
       {!!app.state.watchGroups?.length && <NativeSelect aria-label="自选分组" value={watchGroup} onChange={e=>{setWatchGroup(e.target.value);setSelection(undefined);setRemoved(undefined);}}>
         <option value="">全部自选</option>{app.state.watchGroups.map(g=><option key={g.name}>{g.name}</option>)}
       </NativeSelect>}
@@ -179,7 +177,7 @@ export default function Watchlist() {
           <span>{assetLabel(item)}</span>
           <Button aria-label={'添加 ' + item.id} onClick={() => add(item.id)}>添加</Button></div>) : <p>没有匹配的可添加资产</p>}</div>}
       {(catalog || error) && !!liveIds.length && <details open><summary>实时行情 · 仅报价</summary>
-        {!app.user || app.user.permissions.includes('market:read') ? <LiveQuotes ids={liveIds} onRemove={remove}/> : <>
+        {canReadLive ? <RealtimeWatchlist market={market} onRemove={remove}/> : <>
           <div className="watch-hint">当前账号没有实时行情权限</div>
           {liveIds.map(id=><div key={id} className="watchlist-row">
             <span>{instrumentName(id)}{instrumentName(id)!==id && <small> · {id}</small>}</span>

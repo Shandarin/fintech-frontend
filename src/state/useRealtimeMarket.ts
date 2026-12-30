@@ -1,25 +1,88 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {quoteRetryDelay,validWatch,marketRequest,rememberInstruments,MarketHttpError,validSequence,type Instrument,type QuoteView,type ItemError,type IntradayResponse} from '../services/realtimeMarket';
+import {queryOptions,useQueries,useQuery, useQueryClient} from '@tanstack/react-query';
+import {requestLimit} from '../lib/limit';
+import {watchlistReturn,type SearchResponse,quoteRetryDelay,validWatch,marketRequest,rememberInstruments,MarketHttpError,validSequence,type Instrument,type QuoteView,type ItemError,type IntradayResponse} from '../services/realtimeMarket';
 
 import {useApp} from './AppContext';
 
+const restore = requestLimit(4);
+const intraday = requestLimit(4);
+
+function restoreOptions(id:string) {
+  return queryOptions({
+    queryKey:['restore',id],staleTime:Infinity,retry:false,
+    queryFn:({signal})=>restore(signal,async()=>{
+      const result=await marketRequest<SearchResponse>('search?'+new URLSearchParams({q:id}),signal);
+      const item=result.items.find(i=>i.instrument_id===id);
+      if(item)rememberInstruments([item]);
+      return {item,code:result.status==='OK'?'UNSUPPORTED':result.status};
+    }),
+    refetchInterval:({state:{data,error}})=>{
+      if(error instanceof MarketHttpError && [401,403,503].includes(error.status))return false;
+      if(error)return 30_000;
+      if(!data || data.item)return false;
+      return ['PENDING','UNVERIFIED'].includes(data.code)?5000:
+        ['UPSTREAM_UNAVAILABLE','RATE_LIMITED'].includes(data.code)?30_000:false;
+    }
+  });
+}
+
+export function useIntraday(id:string,enabled:boolean,quote?:QuoteView['quote']) {
+  return useQuery({
+    queryKey:['intraday',id],enabled:enabled && !!id,
+    queryFn:({signal})=>intraday(signal,()=>marketRequest<IntradayResponse>(
+      'intraday?'+new URLSearchParams({instrument_id:id}),signal)),
+    staleTime:quote ? Infinity : 30_000,
+    retry:false,
+    refetchInterval:({state:{data,error}})=>{
+      if(error instanceof MarketHttpError && [401,403,503].includes(error.status))return false;
+      if(error)return 30_000;
+      if(data?.status==='PENDING')return 5_000;
+      if(data && ['UNSUPPORTED','DISABLED'].includes(data.status))return false;
+      // A valid previous close can be reused for every tick of the same trading day.
+      return quote && watchlistReturn(quote,data)!==null ? false : 60_000;
+    }
+  });
+}
+
 export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:string[]) {
   const [revision,setRevision]=useState(0);
-  const retry=()=>setRevision(value=>value+1);
+  const client=useQueryClient();
+  const retry=()=>{
+    setRevision(value=>value+1);
+    void client.invalidateQueries({queryKey:['intraday']});
+    void client.invalidateQueries({queryKey:['restore']});
+  };
   const {state,update,user}=useApp();
   const watch=useMemo(()=>validWatch(scope ?? state.watchlist),[scope,state.watchlist]);
-  const setWatch=(ids:string[])=>update(s=>({...s,watchlist:[...s.watchlist.filter(id=>!watch.includes(id)),...validWatch(ids)]}));
+  const add=(id:string)=>update(s=>({...s,watchlist:[...new Set([...s.watchlist,id])]}));
+  const remove=(id:string)=>update(s=>({...s,watchlist:s.watchlist.filter(item=>item!==id)}));
   const [selected,setSelected]=useState(watch[0]||'');
   const [catalog,setCatalog]=useState<Instrument[]>([]),[quotes,setQuotes]=useState<Record<string,QuoteView>>({});
   const [errors,setErrors]=useState<Record<string,string>>({}),[status,setStatus]=useState('未连接'),[failure,setFailure]=useState('');
-  const [intraday,setIntraday]=useState<IntradayResponse|null>(null),[intradayError,setIntradayError]=useState('');
+  const intradayQuery=useIntraday(selected,active && showIntraday);
+  const [loaded,setLoaded]=useState(false);
+  const connected=active && watch.length>0;
+  const remember=(items:Instrument[])=>setCatalog(current=>[...new Map([...current,...rememberInstruments(items)].map(i=>[i.instrument_id,i])).values()]);
   const socket=useRef<WebSocket|null>(null),desired=useRef(watch),requestId=useRef(0),latestRequest=useRef('');
-  desired.current=watch;
+  const known=new Set(catalog.map(i=>i.instrument_id));
+  const missing=connected && loaded ? watch.filter(id=>!known.has(id)) : [];
+  const recovered=useQueries({queries:missing.map(restoreOptions)});
+  const restoring:Record<string,string>={};
+  const restored:Instrument[]=[];
+  recovered.forEach(({data,error},index)=>{
+    const id=missing[index];
+    if(data?.item){known.add(id);restored.push(data.item);}
+    else restoring[id]=error?.message || data?.code || 'PENDING';
+  });
+  desired.current=watch.filter(id=>known.has(id));
+  const subscriptions=desired.current.join(',');
   const send=()=>{if(socket.current?.readyState===WebSocket.OPEN){latestRequest.current=String(++requestId.current);socket.current.send(JSON.stringify({action:'set_subscriptions',request_id:latestRequest.current,instrument_ids:desired.current}));}};
-  useEffect(()=>{if(!watch.includes(selected))setSelected(watch[0]||'');send();},[watch]);
+  useEffect(()=>{if(!watch.includes(selected))setSelected(watch[0]||'');},[watch]);
+  useEffect(()=>{send();},[subscriptions]);
   useEffect(()=>{
-    setQuotes({});setErrors({});setCatalog([]);setFailure('');
-    if(!active){setStatus('未连接');return;}
+    setQuotes({});setErrors({});setLoaded(false);setFailure('');
+    if(!connected){setStatus('未连接');return;}
     const controller=new AbortController();let stopped=false,timer:ReturnType<typeof setTimeout>,retry=0,lastSeen=Date.now(),sequence:{id:string;sequence:number}|null=null;
     let pendingRetry:ReturnType<typeof setTimeout>|undefined;
     const connect=async()=>{
@@ -27,13 +90,11 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:str
       setStatus(retry?'正在重连':'正在连接');
       try {
         const instruments=await marketRequest<{items:Instrument[]}>('instruments',controller.signal);
-        for(const id of desired.current.filter(id=>!instruments.items.some(i=>i.instrument_id===id))){
-          const restored=await marketRequest<{status:string;items:Instrument[]}>('search?'+new URLSearchParams({q:id}),controller.signal);
-          if(restored.status==='PENDING')throw new Error('正在恢复自选，稍后自动重试');
-          instruments.items.push(...restored.items);
-        }
+        if(stopped)return;
+        remember(instruments.items);
+        setLoaded(true);
         const ticket=await marketRequest<{ticket:string}>('ws-ticket',controller.signal,'POST');
-        if(stopped)return;setCatalog(rememberInstruments(instruments.items));
+        if(stopped)return;
         const url=new URL(user ? '/ws/v1/market' : '/market-ws/v1/market',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';url.searchParams.set('ticket',ticket.ticket);
         const ws=new WebSocket(url);socket.current=ws;sequence=null;lastSeen=Date.now();
         ws.onmessage=event=>{
@@ -68,20 +129,8 @@ export function useRealtimeMarket(active:boolean,showIntraday:boolean,scope?:str
     void connect();
     const health=setInterval(()=>{if(socket.current && Date.now()-lastSeen>45000)socket.current.close();},5000);
     return ()=>{stopped=true;controller.abort();clearTimeout(timer);clearTimeout(pendingRetry);clearInterval(health);socket.current?.close();socket.current=null;};
-  },[active,revision]);
-  useEffect(()=>{
-    setIntraday(null);setIntradayError('');
-    if(!active || !showIntraday || !selected)return;
-    const controller=new AbortController();let timer:ReturnType<typeof setTimeout>;
-    const refresh=async()=>{
-      try{
-        const result=await marketRequest<IntradayResponse>('intraday?'+new URLSearchParams({instrument_id:selected}),controller.signal);
-        if(controller.signal.aborted)return;setIntraday(result);setIntradayError('');
-        if(!['UNSUPPORTED','DISABLED'].includes(result.status))timer=setTimeout(refresh,result.status==='PENDING'?5000:60000);
-      }catch(e){if(!controller.signal.aborted){setIntradayError(e instanceof Error?e.message:'分时行情读取失败');if(!(e instanceof MarketHttpError && [401,403,503].includes(e.status)))timer=setTimeout(refresh,30000);}}
-    };
-    void refresh();return ()=>{controller.abort();clearTimeout(timer);};
-  },[active,showIntraday,selected,revision]);
-  return {connected:status==='已连接',retry,watch,setWatch,remember:(items:Instrument[])=>setCatalog(current=>[...new Map([...current,...rememberInstruments(items)].map(i=>[i.instrument_id,i])).values()]),selected,setSelected,catalog,quotes,errors,status,failure,intraday,intradayError};
+  },[connected,revision]);
+  return {connected:status==='已连接',retry,watch,add,remove,remember,selected,setSelected,catalog:[...catalog,...restored],quotes,
+    errors:{...errors,...restoring},status,failure,intraday:intradayQuery.data,intradayError:intradayQuery.error?.message??''};
 }
 export type RealtimeMarket=ReturnType<typeof useRealtimeMarket>;
